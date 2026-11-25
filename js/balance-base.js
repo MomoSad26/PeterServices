@@ -89,26 +89,54 @@ function envioTieneDivisa(e,nombre){
 }
 function entregaEnvioDeDeuda(deuda,envio){
   const entregas=obtenerEntregasEnvio(envio);
-  if(deuda?.origen_detalle_id!=null){
+  if(!deuda||!envio||!entregas.length)return null;
+  // Un ID presente es autoritativo. Si no existe, nunca se cae a otra entrega.
+  if(deuda.origen_detalle_id!=null){
+    return entregas.find(x=>String(x.id)===String(deuda.origen_detalle_id))||null;
+  }
+  // Compatibilidad con deudas legacy: primero se busca una coincidencia única
+  // por destinatario, importe y divisa.
+  const personaDeuda=normalizarTexto(String(deuda.persona||''));
+  const coincidencias=entregas.filter(x=>{
+    const nombre=normalizarTexto(x.destinatario_nombre||'');
+    const coincideNombre=nombre && (personaDeuda===nombre || personaDeuda.startsWith(nombre+' – '));
+    return coincideNombre && Number(x.cantidad)===Number(deuda.monto) && mismasDivisas(x.divisa,deuda.divisa);
+  });
+  if(coincidencias.length===1)return coincidencias[0];
+  if(coincidencias.length>1)return null;
+  // Algunas deudas antiguas perdieron el nombre de destinatario al
+  // normalizarse. Se acepta importe+divisa solo si identifica un único split.
+  const porImporteDivisa=entregas.filter(x=>
+    Number(x.cantidad)===Number(deuda.monto)&&mismasDivisas(x.divisa,deuda.divisa));
+  if(porImporteDivisa.length===1)return porImporteDivisa[0];
+  // Un único destino total también es inequívoco. Si hay varios, no se adivina.
+  return entregas.length===1?entregas[0]:null;
+}
+function resolverEntregaEnvioDeDeuda(deuda,envio){
+  const entregas=obtenerEntregasEnvio(envio);
+  if(!deuda||!envio||!entregas.length)return {estado:'sin_entrega',entrega:null,coincidencias:[]};
+  if(deuda.origen_detalle_id!=null){
     const porId=entregas.find(x=>String(x.id)===String(deuda.origen_detalle_id));
-    return porId||null;
+    return porId
+      ? {estado:'identificada',metodo:'id',entrega:porId,coincidencias:[porId]}
+      : {estado:'ambigua',motivo:'id_no_encontrado',entrega:null,coincidencias:[]};
   }
-  // Compatibilidad con deudas creadas antes de guardar origen_detalle_id:
-  // el nombre, el importe y la divisa suelen identificar de forma única el split.
-  if(deuda){
-    const personaDeuda=normalizarTexto(String(deuda.persona||''));
-    const coincidencias=entregas.filter(x=>{
-      const nombre=normalizarTexto(x.destinatario_nombre||'');
-      const coincideNombre=nombre && (personaDeuda===nombre || personaDeuda.startsWith(nombre+' – '));
-      return coincideNombre && Number(x.cantidad)===Number(deuda.monto) && mismasDivisas(x.divisa,deuda.divisa);
-    });
-    if(coincidencias.length===1)return coincidencias[0];
-  }
-  return entregas[0]||null;
+  const entrega=entregaEnvioDeDeuda(deuda,envio);
+  if(entrega)return {estado:'identificada',metodo:'legacy_unica',entrega,coincidencias:[entrega]};
+  return {estado:'ambigua',motivo:'sin_coincidencia_unica',entrega:null,coincidencias:[]};
+}
+function deudaEnvioEntregaAmbigua(deuda,envio){
+  return resolverEntregaEnvioDeDeuda(deuda,envio).estado==='ambigua';
+}
+function deudasEnvioConEntregaAmbigua(envio){
+  if(!envio)return [];
+  return DB.deudas.filter(d=>d.tipo==='pagar_a'&&d.origen==='envio'&&d.origen_id===envio.id&&deudaEnvioEntregaAmbigua(d,envio));
 }
 function deudaEnvioDescuentaBalance(deuda,envio){
   if(!envio)return true;
-  const entrega=entregaEnvioDeDeuda(deuda,envio);
+  const resolucion=resolverEntregaEnvioDeDeuda(deuda,envio);
+  if(resolucion.estado==='ambigua')return false;
+  const entrega=resolucion.entrega;
   return entrega ? !mismasDivisas(entrega.divisa,envio.divisa_ganancia) : true;
 }
 function envioGananciaInmediata(e){

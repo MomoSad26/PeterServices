@@ -738,9 +738,11 @@ function mensajeWhatsAppEnvioEntregado(dest,envio,fechaEntrega){
   const splits=envio.split_id!=null
     ? [{cantidad:envio.cantidad_pagada,divisa:envio.divisa_entrega,destinatario_nombre:envio.destinatario_nombre}]
     : obtenerEntregasEnvio(envio);
+  // «Recibe:» nombra al destinatario de cada entrega (si la entrega tiene uno).
+  const recibe=x=>x&&x.destinatario_nombre?`\nRecibe: ${x.destinatario_nombre}`:'';
   const datos=splits.length>1
-    ? splits.map((x,i)=>`Entrega ${i+1}: ${fmtMoney(x.cantidad)} ${nombreDivisaVisible(x.divisa)}${x.destinatario_nombre?' — '+x.destinatario_nombre:''}`).join('\n')+`\nFecha ${fechaDDMMAAAA(fechaEntrega)}\n`
-    : `Cantidad: ${fmtMoney(splits[0]?.cantidad??envio.cantidad_pagada)} ${nombreDivisaVisible(splits[0]?.divisa||envio.divisa_entrega)}\nFecha ${fechaDDMMAAAA(fechaEntrega)}\n`;
+    ? splits.map((x,i)=>`Entrega ${i+1}: ${fmtMoney(x.cantidad)} ${nombreDivisaVisible(x.divisa)}${recibe(x)}`).join('\n')+`\nFecha ${fechaDDMMAAAA(fechaEntrega)}\n`
+    : `Cantidad: ${fmtMoney(splits[0]?.cantidad??envio.cantidad_pagada)} ${nombreDivisaVisible(splits[0]?.divisa||envio.divisa_entrega)}${recibe(splits[0])}\nFecha ${fechaDDMMAAAA(fechaEntrega)}\n`;
   if(dest.rol==='trabajador'){
     return `Hola ${dest.persona.nombre},\nLa remesa de ${fmtMoney(envio.cantidad_enviada)} ${envio.moneda} que usted gestionó fue entregada.\n`+datos+`Muchas gracias por su trabajo.`;
   }

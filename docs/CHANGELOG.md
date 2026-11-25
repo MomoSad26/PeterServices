@@ -1,3 +1,8 @@
+## 2026-11-25 — «Recibe:» en el mensaje al cliente
+
+- El WhatsApp al cliente (o trabajador) cuando se entrega un envío incluye la línea `Recibe: [destinatario]` debajo de la cantidad. Con varios destinatarios, cada `Entrega N` lleva su propio `Recibe:` (sustituye al antiguo « — nombre»). Al pagar una sola entrega en «Pagar a», el mensaje nombra a quien recibe esa entrega. Sin destinatario no se añade la línea.
+- Pruebas: sección 6h y comprobación del mensaje en la sección 5; 155 OK. Caché PWA `remesas-v45`. No se compiló APK.
+
 ## 2026-11-25 — Protección del balance e informe de tarifas
 
 - **Borrar una entrega pendiente de «Pagar a»:** antes de borrarla se avisa «Esta entrega dejará de descontarse del balance. ¿Prefieres marcarla como pagada?» con tres opciones: marcar como pagada (flujo normal de pago, con tarifa), eliminar de todos modos o cancelar.

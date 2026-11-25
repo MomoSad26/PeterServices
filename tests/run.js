@@ -190,7 +190,9 @@ function pruebasEstaticas(){
     await clic('#dd-cerrar', 300); await clic('#cd-ok', 450);
     check(await saldo(D1)===a1-8200, `al marcar pagado se resta la entrega de ${D1}`);
     check(await visible('#wa-no'), 'tras pagar se ofrece avisar al cliente');
-    await clic('#wa-no', 300);
+    await clic('#wa-si', 300);
+    check(mensajeDe(await ultimoEnlace())===`Hola Carlos Prueba,\nSu envío de 100 USD fue entregado.\nCantidad: 8,200 ${D1}\nRecibe: Dami\nFecha ${fecha}\nMuchas gracias por confiar en nosotros.`,
+      'el mensaje al cliente incluye «Recibe:» con el destinatario: '+JSON.stringify(mensajeDe(await ultimoEnlace())));
 
     seccion('5b. Envío con dos destinatarios y ganancia adicional');
     const extra = await p.evaluate(()=>{
@@ -672,6 +674,23 @@ function pruebasEstaticas(){
     check(await p.evaluate(d1=>!findDivisa('Temp Tarifa') && DB.mensajeros.find(m=>m.nombre==='Tito Tarifa').divisa_descuento===d1,D1),
       'la divisa se borra y el mensajero pasa a la divisa elegida');
     await ir('#/panel');
+
+    seccion('6h. Mensaje al cliente con «Recibe:» en envíos de dos destinatarios');
+    const msgDos=await p.evaluate(()=>{
+      const dest={rol:'cliente',persona:{nombre:'Cliente Ficticio',telefono:'+53 50000001'}};
+      const envio={cantidad_enviada:50,moneda:'USD',entregas:[
+        {id:'a',cantidad:100,divisa:DB.divisas[0].nombre,destinatario_nombre:'Ana Recibe'},
+        {id:'b',cantidad:200,divisa:DB.divisas[0].nombre,destinatario_nombre:'Beto Recibe'}]};
+      const fecha=new Date(2026,10,25).getTime();
+      return {
+        ambos:mensajeWhatsAppEnvioEntregado(dest,envio,fecha),
+        uno:mensajeWhatsAppEnvioEntregado(dest,{...envio,split_id:'b',cantidad_pagada:200,divisa_entrega:DB.divisas[0].nombre,destinatario_nombre:'Beto Recibe'},fecha)
+      };
+    });
+    check(msgDos.ambos===`Hola Cliente Ficticio,\nSu envío de 50 USD fue entregado.\nEntrega 1: 100 ${D1}\nRecibe: Ana Recibe\nEntrega 2: 200 ${D1}\nRecibe: Beto Recibe\nFecha 25/11/2026\nMuchas gracias por confiar en nosotros.`,
+      'con dos destinatarios el mensaje pone «Recibe:» bajo cada entrega: '+JSON.stringify(msgDos.ambos));
+    check(msgDos.uno.includes('Cantidad: 200') && msgDos.uno.includes('Recibe: Beto Recibe') && !msgDos.uno.includes('Ana Recibe'),
+      'al pagar una de las entregas el mensaje nombra a quien recibe esa entrega');
 
     seccion('7. Gastos: balance, eliminar y Deshacer');
     await ir('#/gastos');

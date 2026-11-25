@@ -36,10 +36,29 @@ function validarRespaldoImportable(incoming){
       if(nombre==='envios'){
         if(registro.entregas!==undefined && !Array.isArray(registro.entregas)) throw new Error('Las entregas de un envío no tienen formato válido.');
         if(registro.ganancias_adicionales!==undefined && !Array.isArray(registro.ganancias_adicionales)) throw new Error('Las ganancias adicionales de un envío no tienen formato válido.');
+        const idsSplits=new Set();
+        (registro.entregas||[]).forEach((split,j)=>{
+          if(!esObjeto(split)) throw new Error('Hay una entrega inválida en el envío de la posición '+(i+1)+'.');
+          if(split.id!==undefined && split.id!==null){
+            const idSplit=String(split.id).trim();
+            if(!idSplit) throw new Error('Una entrega tiene un identificador vacío.');
+            if(idsSplits.has(idSplit)) throw new Error('Hay identificadores repetidos en las entregas de un mismo envío.');
+            idsSplits.add(idSplit);
+          }
+        });
+        (registro.ganancias_adicionales||[]).forEach(extra=>{
+          if(!esObjeto(extra)) throw new Error('Hay una ganancia adicional con formato inválido.');
+        });
       }
     });
   }
-  if(incoming.seq!==undefined && !esObjeto(incoming.seq)) throw new Error('Los contadores de identificadores no tienen formato válido.');
+  if(incoming.seq!==undefined){
+    if(!esObjeto(incoming.seq)) throw new Error('Los contadores de identificadores no tienen formato válido.');
+    Object.entries(incoming.seq).forEach(([tabla,valor])=>{
+      const n=Number(valor);
+      if(!Number.isSafeInteger(n)||n<1) throw new Error('El contador de identificadores de "'+tabla+'" no es válido.');
+    });
+  }
   if(incoming.meta!==undefined && !esObjeto(incoming.meta)) throw new Error('Los metadatos del respaldo no tienen formato válido.');
   return true;
 }

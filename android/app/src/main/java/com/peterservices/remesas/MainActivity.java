@@ -377,7 +377,7 @@ public class MainActivity extends Activity {
     v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + CARPETA_RESPALDOS);
     // IS_PENDING evita que el archivo aparezca como respaldo completo si la
     // escritura se interrumpe. Solo se publica tras cerrar y verificar el flujo.
-    v.put(MediaStore.Downloads.IS_PENDING, 1);
+    v.put(MediaStore.MediaColumns.IS_PENDING, 1);
     ContentResolver cr = getContentResolver();
     Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
     if (uri == null) throw new Exception("no se pudo crear el archivo");
@@ -388,7 +388,7 @@ public class MainActivity extends Activity {
         out.flush();
       }
       ContentValues publicado = new ContentValues();
-      publicado.put(MediaStore.Downloads.IS_PENDING, 0);
+      publicado.put(MediaStore.MediaColumns.IS_PENDING, 0);
       if (cr.update(uri, publicado, null, null) != 1) {
         throw new Exception("no se pudo publicar el respaldo guardado");
       }

@@ -375,6 +375,7 @@ async function ejecutarFusionImportacion(incoming){
   try{
     const resumen=mergeImport(incoming);
     await save();
+    route();
     alertDialog('Fusión completada',
       `Insertados: ${resumen.insertados} · Actualizados: ${resumen.actualizados} · Omitidos (equivalentes): ${resumen.omitidos}`);
     return true;
@@ -449,6 +450,7 @@ async function ejecutarReemplazoProtegido(incoming){
       throw new Error('Se detectó un guardado pendiente. La copia previa se guardó, pero no se reemplazaron los datos. Vuelva a intentarlo.');
     }
     const resumen=await reemplazarImport(incoming);
+    route();
     closeModal();
     alertDialog('Restauración completada',
       `Se restauró el contenido del archivo. Registros cargados: ${resumen.reemplazados}. Copia previa guardada en Descargas/Remesas: ${copiaNombre}.`);

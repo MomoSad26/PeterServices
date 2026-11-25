@@ -423,8 +423,19 @@ public class MainActivity extends Activity {
   private void guardarEnCarpetaPublica(String name, byte[] bytes) throws Exception {
     File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), CARPETA_RESPALDOS);
     if (!dir.exists() && !dir.mkdirs()) throw new Exception("no se pudo crear la carpeta");
-    try (FileOutputStream out = new FileOutputStream(new File(dir, name))) {
-      out.write(bytes);
+    File temporal = new File(dir, name + ".tmp");
+    File destino = new File(dir, name);
+    try {
+      try (FileOutputStream out = new FileOutputStream(temporal)) {
+        out.write(bytes);
+        out.flush();
+        out.getFD().sync();
+      }
+      if (destino.exists() && !destino.delete()) throw new Exception("no se pudo reemplazar el respaldo anterior");
+      if (!temporal.renameTo(destino)) throw new Exception("no se pudo finalizar el archivo de respaldo");
+    } catch (Exception e) {
+      temporal.delete();
+      throw e;
     }
     File[] auto = dir.listFiles((d, n) -> n.startsWith(PREFIJO_AUTO));
     if (auto != null && auto.length > MAX_RESPALDOS_AUTO) {

@@ -702,6 +702,7 @@ function pruebasEstaticas(){
     await otra.p.evaluate(async()=>{
       DB.clientes.push({id:nextId('clientes'),nombre:'SOLO LOCAL PRUEBA',pais:'Prueba',telefono:'',notas:'',fecha_registro:Date.now(),activo:1});
       await save();
+      localStorage.setItem(PWD_RESPALDO_KEY,'clave-local-de-prueba');
       window.__copiasPreviasReemplazo=[];
       window.__fallarCopiaPrevia=true;
       // Simula la respuesta del puente Android: solo devuelve OK si recibe
@@ -746,6 +747,8 @@ function pruebasEstaticas(){
     check(!(await otra.p.evaluate(()=>DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA'))) &&
       await cuenta(otra.p)===await cuenta(p),
       'Reemplazar todo restaura el respaldo y elimina registros locales ausentes del archivo');
+    check(await otra.p.evaluate(()=>localStorage.getItem(PWD_RESPALDO_KEY)==='clave-local-de-prueba'),
+      'Reemplazar todo conserva la contraseña local del dispositivo, porque no forma parte de la base de negocio');
     await otra.ctx.close();
     fs.rmSync(path.dirname(rmb), {recursive:true, force:true});
     await ctx.close();

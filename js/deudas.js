@@ -654,6 +654,24 @@ function openDeudaDetalle(id, onChange){
       alertDialog('Eliminación bloqueada','No se puede eliminar esta deuda antigua hasta identificar la entrega a la que pertenece. Use «Asignar entrega correcta» primero.');
       return;
     }
+    // Una deuda pendiente de envío es la única forma de que su entrega se
+    // descuente del balance: si se borra, esa salida no se registrará nunca.
+    if(d.tipo==='pagar_a' && d.estado==='pendiente' && d.origen==='envio' && envioDeuda && cerrarBtn){
+      openModal(`
+        <div class="modal-title">⚠️ Eliminar entrega pendiente</div>
+        <div class="modal-msg">Esta entrega de ${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)} dejará de descontarse del balance. ¿Prefieres marcarla como pagada?</div>
+        <div class="modal-actions"><button class="btn btn-gold btn-block" id="dde-pagar">Marcar como pagada</button></div>
+        <div class="modal-actions"><button class="btn btn-danger btn-block" id="dde-eliminar">Eliminar de todos modos</button></div>
+        <div class="modal-actions"><button class="btn btn-outline btn-block" id="dde-cancelar">Cancelar</button></div>
+      `,{center:true});
+      document.getElementById('dde-cancelar').onclick=closeModal;
+      document.getElementById('dde-pagar').onclick=()=>{closeModal();cerrarBtn.onclick();};
+      document.getElementById('dde-eliminar').onclick=()=>{closeModal();eliminarDeuda();};
+      return;
+    }
+    eliminarDeuda();
+  };
+  function eliminarDeuda(){
     closeModal();
     confirmDialog(`¿Eliminar este registro de ${escapeHtml(textoDivisasVisibles(d.persona))}?`, ()=> eliminarConDeshacer('Deuda eliminada', ()=>{
       if(d.tipo==='me_deben'){
@@ -678,7 +696,7 @@ function openDeudaDetalle(id, onChange){
       DB.deudas = DB.deudas.filter(x=>x.id!==d.id);
       save(); onChange && onChange();
     }));
-  };
+  }
 }
 
 /* ---------------------------------------------------------------------- *

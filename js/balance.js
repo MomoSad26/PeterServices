@@ -248,27 +248,59 @@ function openEliminarDivisaModal(onDone){
         alertDialog('No se puede eliminar', `Esta divisa tiene ${activos} registro${activos===1?'':'s'} activo${activos===1?'':'s'} asociado${activos===1?'':'s'}. Archívelos primero si desea eliminarla.`);
         return;
       }
-      const archivados = contarRegistrosArchivadosDeDivisa(nombre);
-      if(archivados > 0){
-        const esSingular = archivados===1;
-        confirmDialog(
-          `Esta divisa tiene ${archivados} registro${esSingular?'':'s'} archivado${esSingular?'':'s'} asociado${esSingular?'':'s'}. Al eliminarla, ${esSingular?'ese registro también se eliminará':'esos registros también se eliminarán'} permanentemente del historial. Los saldos de las demás divisas no se modificarán. ¿Continuar?`,
-          ()=>{
-            eliminarDivisaYArchivadosAsociados(nombre);
-            toast(`Divisa eliminada junto con ${archivados} registro${esSingular?'':'s'} archivado${esSingular?'':'s'}`);
-            onDone && onDone();
-          },
-          {okLabel:'Eliminar', cancelLabel:'Cancelar', danger:true}
-        );
+      // Mensajeros que descuentan su tarifa en esta divisa: se ofrece
+      // cambiarla antes de borrar, o su tarifa dejaría de cobrarse.
+      const mensajerosDivisa=(DB.mensajeros||[]).filter(m=>m.divisa_descuento===nombre);
+      if(mensajerosDivisa.length){
+        reasignarDivisaMensajeros(nombre,mensajerosDivisa,(cambiar)=>continuarEliminarDivisa(nombre,onDone,cambiar));
         return;
       }
-      confirmDialog(`¿Estás seguro de que deseas eliminar la divisa ${escapeDivisa(nombre)}? Esta acción no se puede deshacer.`, ()=>{
-        DB.divisas = DB.divisas.filter(x=>x.nombre!==nombre);
-        renumerarOrdenBalance();
-        save(); toast('Divisa eliminada'); onDone && onDone();
-      }, {okLabel:'Aceptar', cancelLabel:'Cancelar'});
+      continuarEliminarDivisa(nombre,onDone);
     };
   });
+}
+
+// `antes`: cambios que se aplican solo si se confirma el borrado.
+function continuarEliminarDivisa(nombre,onDone,antes){
+  const archivados = contarRegistrosArchivadosDeDivisa(nombre);
+  if(archivados > 0){
+    const esSingular = archivados===1;
+    confirmDialog(
+      `Esta divisa tiene ${archivados} registro${esSingular?'':'s'} archivado${esSingular?'':'s'} asociado${esSingular?'':'s'}. Al eliminarla, ${esSingular?'ese registro también se eliminará':'esos registros también se eliminarán'} permanentemente del historial. Los saldos de las demás divisas no se modificarán. ¿Continuar?`,
+      ()=>{
+        antes && antes();
+        eliminarDivisaYArchivadosAsociados(nombre);
+        toast(`Divisa eliminada junto con ${archivados} registro${esSingular?'':'s'} archivado${esSingular?'':'s'}`);
+        onDone && onDone();
+      },
+      {okLabel:'Eliminar', cancelLabel:'Cancelar', danger:true}
+    );
+    return;
+  }
+  confirmDialog(`¿Estás seguro de que deseas eliminar la divisa ${escapeDivisa(nombre)}? Esta acción no se puede deshacer.`, ()=>{
+    antes && antes();
+    DB.divisas = DB.divisas.filter(x=>x.nombre!==nombre);
+    renumerarOrdenBalance();
+    save(); toast('Divisa eliminada'); onDone && onDone();
+  }, {okLabel:'Aceptar', cancelLabel:'Cancelar'});
+}
+function reasignarDivisaMensajeros(nombre,mensajeros,continuar){
+  const otras=DB.divisas.filter(x=>x.nombre!==nombre);
+  openModal(`
+    <div class="modal-title">Divisa usada por mensajeros</div>
+    <div class="modal-msg">${mensajeros.length===1?'Este mensajero descuenta':'Estos mensajeros descuentan'} su tarifa en ${escapeDivisa(nombre)}: <b>${mensajeros.map(m=>escapeHtml(m.nombre)).join(', ')}</b>. Elige la nueva divisa de descuento antes de eliminarla.</div>
+    <label class="field-label">Nueva divisa de descuento</label>
+    <select id="rdm-divisa" class="picker"><option value="">— Ninguna (no se cobrará tarifa) —</option>${otras.map(x=>`<option value="${escapeHtml(x.nombre)}">${escapeHtml(nombreDivisaVisible(x.nombre))}</option>`).join('')}</select>
+    <div class="modal-actions"><button class="btn btn-primary btn-block" id="rdm-ok">Cambiar y continuar</button></div>
+    <div class="modal-actions"><button class="btn btn-outline btn-block" id="rdm-cancel">Cancelar</button></div>
+  `);
+  document.getElementById('rdm-cancel').onclick=closeModal;
+  document.getElementById('rdm-ok').onclick=()=>{
+    const nueva=document.getElementById('rdm-divisa').value||null;
+    closeModal();
+    // El cambio se aplica (y se guarda con el mismo save) solo si se confirma el borrado.
+    continuar(()=>mensajeros.forEach(m=>{m.divisa_descuento=nueva;}));
+  };
 }
 
 function movimientosDeDivisa(nombre){

@@ -619,6 +619,60 @@ function pruebasEstaticas(){
     await p.evaluate(()=>{closeModal();}); await espera(300); await p.evaluate(()=>{closeModal();}); await espera(300);
     await ir('#/panel');
 
+    seccion('6g. Borrar entrega pendiente, divisa inexistente, divisa de mensajeros e informe de tarifas');
+    const titoId=await p.evaluate(d1=>{const m=DB.mensajeros.find(x=>x.nombre==='Tito Tarifa');m.tarifa=50;m.divisa_descuento=d1;save();return m.id;},D1);
+    async function deudaPendienteNueva(){
+      await nuevoEnvio({descuenta:0, destinatario:true});
+      return p.evaluate(()=>{const e=DB.envios[DB.envios.length-1];return DB.deudas.find(d=>d.origen==='envio'&&d.origen_id===e.id).id;});
+    }
+    // Eliminar de todos modos: se pregunta antes y el saldo no cambia.
+    let g1=await saldo(D1);
+    const pend1=await deudaPendienteNueva();
+    await ir('#/deudas/pagar_a'); await clic('#deudas-tabs .tab[data-v="pagar_a"]',300);
+    await clic(`#deudas-list .list-item[data-id="${pend1}"]`,350);
+    await clic('#dd-del',300);
+    check((await texto('.modal-msg')).includes('dejará de descontarse del balance. ¿Prefieres marcarla como pagada?'),'borrar una entrega pendiente pregunta si se prefiere marcarla como pagada');
+    await clic('#dde-cancelar',300);
+    check(await p.evaluate(id=>DB.deudas.some(d=>d.id===id),pend1),'Cancelar no borra nada');
+    await clic('#dd-del',300); await clic('#dde-eliminar',300); await clic('#cd-ok',450);
+    check(!(await p.evaluate(id=>DB.deudas.some(d=>d.id===id),pend1)),'«Eliminar de todos modos» borra la deuda');
+    check(await saldo(D1)===g1,'borrar la entrega pendiente no toca el balance');
+    // Marcar como pagada desde el aviso: descuenta entrega y tarifa.
+    g1=await saldo(D1);
+    const pend2=await deudaPendienteNueva();
+    await ir('#/deudas/pagar_a'); await clic('#deudas-tabs .tab[data-v="pagar_a"]',300);
+    await clic(`#deudas-list .list-item[data-id="${pend2}"]`,350);
+    await clic('#dd-mensajero-btn',300); await clic(`#sel-ent-list [data-pick="${titoId}"]`,400);
+    await clic('#dd-del',300); await clic('#dde-pagar',300); await clic('#cd-ok',450);
+    check(await p.evaluate(id=>DB.deudas.find(d=>d.id===id)?.estado,pend2)==='pagado' && await saldo(D1)===g1-8200-50,
+      '«Marcar como pagada» desde el aviso paga la entrega y descuenta la tarifa');
+    if(await visible('#wa-no'))await clic('#wa-no',250);
+    // Informe de tarifas en el Panel.
+    await ir('#/panel');
+    check((await texto('.panel-rows')).includes('Tarifas a mensajeros'),'el Panel muestra la fila de tarifas a mensajeros');
+    await clic('[data-panel-action="tarifas"]',350);
+    const informe=await texto('#itm-cuerpo');
+    check(informe.includes('Tito Tarifa') && informe.includes('1 viaje') && informe.includes('50'),'el informe lista lo pagado a cada mensajero esta semana: '+informe.replace(/\s+/g,' '));
+    await clic('[data-itm-periodo="Mes pasado"]',250);
+    check((await texto('#itm-cuerpo')).includes('No se pagaron tarifas'),'el informe cambia de periodo');
+    await clic('#itm-cerrar',300);
+    // Divisa inexistente: aviso en pantalla.
+    await p.evaluate(()=>adjustBalance('Divisa Borrada Prueba',-12));
+    await espera(1000);
+    check((await texto('.modal-title')).includes('Movimiento no aplicado') && (await texto('.modal-msg')).includes('Divisa Borrada Prueba'),'mover dinero a una divisa inexistente avisa en pantalla');
+    await clic('#ad-ok',300);
+    // Borrar una divisa usada como divisa de descuento por un mensajero.
+    await p.evaluate(()=>{addDivisa('Temp Tarifa');DB.mensajeros.find(m=>m.nombre==='Tito Tarifa').divisa_descuento='Temp Tarifa';save();});
+    await ir('#/balance');
+    await clic('#b-del-divisa',300);
+    await clic('#ed-list .list-item[data-nombre="Temp Tarifa"]',350);
+    check((await texto('.modal-msg')).includes('Tito Tarifa'),'al borrar la divisa avisa de los mensajeros que la usan');
+    await p.selectOption('#rdm-divisa',D1); await clic('#rdm-ok',300);
+    await clic('#cd-ok',400);
+    check(await p.evaluate(d1=>!findDivisa('Temp Tarifa') && DB.mensajeros.find(m=>m.nombre==='Tito Tarifa').divisa_descuento===d1,D1),
+      'la divisa se borra y el mensajero pasa a la divisa elegida');
+    await ir('#/panel');
+
     seccion('7. Gastos: balance, eliminar y Deshacer');
     await ir('#/gastos');
     const g0 = await saldo(D1);

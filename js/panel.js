@@ -109,6 +109,7 @@ function renderPanel(content, conservarDia=false){
       ${panelFila('🧾',`Gastos de ${palabraDia}`,panelValorPorDivisa(gastosPorDivisa),'balance',true)}
       ${panelFila('🛒',`Compras de ${palabraDia}`,String(comprasDia.length),'compras')}
       ${panelFila('💱',`Ventas de ${palabraDia}`,String(ventasDia.length),'ventas')}
+      ${panelFila('🛵','Tarifas a mensajeros (semana)',panelValorPorDivisa(panelTotalesTarifas(panelRangoTarifas('Esta semana')).map(g=>({divisa:g.divisa,monto:-g.monto}))),'tarifas',true)}
       ${panelFila('⚠️','Respaldo',escapeHtml(panelEstadoRespaldo()),'respaldos')}
     </div>
   `;
@@ -151,6 +152,8 @@ function renderPanel(content, conservarDia=false){
       }else if(accion==='ventas'){
         operacionesTab='ventas';
         panelIrA('#/operaciones');
+      }else if(accion==='tarifas'){
+        openInformeTarifasMensajeros();
       }else if(accion==='respaldos'){
         panelIrA('#/respaldos');
       }
@@ -160,4 +163,74 @@ function renderPanel(content, conservarDia=false){
 function panelIrA(hash){
   if(location.hash===hash) route();
   else location.hash=hash;
+}
+
+/* ---------------------------------------------------------------------- *
+ * INFORME DE TARIFAS POR MENSAJERO (solo lectura)
+ * Lee la copia `tarifa_mensajero` guardada en cada deuda al pagar/cobrar, así
+ * que refleja exactamente lo descontado aunque luego se edite el mensajero.
+ * ---------------------------------------------------------------------- */
+const PANEL_PERIODOS_TARIFAS = ['Esta semana','Semana pasada','Este mes','Mes pasado'];
+let panelPeriodoTarifas = 'Esta semana';
+function panelRangoTarifas(periodo){
+  if(periodo==='Esta semana'||periodo==='Semana pasada'){
+    const desde=new Date(startOfWeek());
+    if(periodo==='Semana pasada')desde.setDate(desde.getDate()-7);
+    const hasta=new Date(desde);hasta.setDate(hasta.getDate()+7);
+    return {desde:desde.getTime(),hasta:hasta.getTime()};
+  }
+  const desde=new Date(startOfMonth());
+  if(periodo==='Mes pasado')desde.setMonth(desde.getMonth()-1);
+  const hasta=new Date(desde);hasta.setMonth(hasta.getMonth()+1);
+  return {desde:desde.getTime(),hasta:hasta.getTime()};
+}
+function panelTarifasEnRango(rango){
+  return (DB.deudas||[]).filter(d=>d.tarifa_mensajero && panelEsDelDia(d.tarifa_mensajero.fecha||d.fecha_cierre,rango));
+}
+// [{divisa, monto}] con el total pagado en tarifas en el rango.
+function panelTotalesTarifas(rango){
+  return panelAgruparMontos(panelTarifasEnRango(rango).map(d=>d.tarifa_mensajero),'divisa',t=>t.monto);
+}
+// [{clave, nombre, viajes, totales:[{divisa,monto}]}] ordenado por nombre.
+function panelTarifasPorMensajero(rango){
+  const porMensajero=new Map();
+  panelTarifasEnRango(rango).forEach(d=>{
+    const t=d.tarifa_mensajero;
+    const actual=t.mensajero_id!=null?(DB.mensajeros||[]).find(m=>m.id===t.mensajero_id):null;
+    const clave=t.mensajero_id!=null?'id:'+t.mensajero_id:'nombre:'+normalizarTexto(t.mensajero_nombre||'');
+    if(!porMensajero.has(clave))porMensajero.set(clave,{clave,nombre:actual?.nombre||t.mensajero_nombre||'Mensajero',viajes:0,tarifas:[]});
+    const g=porMensajero.get(clave);g.viajes++;g.tarifas.push(t);
+  });
+  return [...porMensajero.values()].map(g=>({clave:g.clave,nombre:g.nombre,viajes:g.viajes,totales:panelAgruparMontos(g.tarifas,'divisa',t=>t.monto)}))
+    .sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+}
+function openInformeTarifasMensajeros(){
+  const pintar=()=>{
+    const rango=panelRangoTarifas(panelPeriodoTarifas);
+    const filas=panelTarifasPorMensajero(rango);
+    const totales=panelTotalesTarifas(rango);
+    const txt=lista=>lista.map(g=>`${fmtMoney(g.monto)} ${escapeDivisa(g.divisa)}`).join(' · ');
+    const cuerpo=document.getElementById('itm-cuerpo');
+    if(!cuerpo)return;
+    document.querySelectorAll('[data-itm-periodo]').forEach(b=>{
+      const activo=b.dataset.itmPeriodo===panelPeriodoTarifas;
+      b.className='btn '+(activo?'btn-primary':'btn-outline');b.setAttribute('aria-pressed',String(activo));
+    });
+    cuerpo.innerHTML=`
+      <div class="panel-date">${escapeHtml(fmtDateShort(rango.desde))} – ${escapeHtml(fmtDateShort(rango.hasta-1))}</div>
+      ${filas.length?filas.map(f=>`<div class="sumrow"><span class="k">🛵 ${escapeHtml(f.nombre)} · ${f.viajes} ${f.viajes===1?'viaje':'viajes'}</span><span class="v">${txt(f.totales)}</span></div>`).join('')
+        +`<div class="sumrow" style="font-weight:800;"><span class="k">Total</span><span class="v">${txt(totales)}</span></div>`
+        :emptyState('🛵','No se pagaron tarifas en este periodo')}`;
+  };
+  openModal(`
+    <div class="modal-title">🛵 Tarifas a mensajeros</div>
+    <div class="panel-day-selector" role="group" aria-label="Periodo" style="flex-wrap:wrap;">
+      ${PANEL_PERIODOS_TARIFAS.map(p=>`<button type="button" class="btn btn-outline" data-itm-periodo="${p}">${p}</button>`).join('')}
+    </div>
+    <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;" id="itm-cuerpo"></div>
+    <div class="modal-actions"><button class="btn btn-outline btn-block" id="itm-cerrar">Cerrar</button></div>
+  `);
+  document.getElementById('itm-cerrar').onclick=closeModal;
+  document.querySelectorAll('[data-itm-periodo]').forEach(b=>b.onclick=()=>{panelPeriodoTarifas=b.dataset.itmPeriodo;pintar();});
+  pintar();
 }

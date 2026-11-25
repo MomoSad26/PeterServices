@@ -24,6 +24,7 @@ function adjustBalance(divisaNombre, delta){
   const d = findDivisa(divisaNombre);
   if(!d){
     console.warn(`adjustBalance: la divisa "${divisaNombre}" no existe — el balance no se pudo actualizar.`);
+    avisarDivisaInexistente(divisaNombre, delta);
     return;
   }
   d.saldo = round2(d.saldo + delta);
@@ -231,4 +232,19 @@ function addPais(nombre){
   p = {id:nextId('paises'), nombre, es_predefinido:0};
   DB.paises.push(p); save();
   return p;
+}
+
+// Un movimiento que no se puede aplicar porque su divisa ya no existe se
+// avisa en pantalla (antes solo quedaba en la consola). Se agrupan todos los
+// de una misma operación y se muestran cuando ésta termina, para no cortar
+// sus diálogos ni el toast de «Deshacer».
+let avisosDivisaInexistente = [];
+function avisarDivisaInexistente(nombre, delta){
+  avisosDivisaInexistente.push({nombre:String(nombre), delta:round2(delta)});
+  if(avisosDivisaInexistente.length>1) return;
+  setTimeout(()=>{
+    const lista = avisosDivisaInexistente; avisosDivisaInexistente = [];
+    const lineas = lista.map(a=>`• ${a.delta>0?'+':''}${fmtMoney(a.delta)} en «${escapeHtml(a.nombre)}»`).join('<br>');
+    alertDialog('Movimiento no aplicado', `No se pudo mover este dinero porque la divisa ya no existe:<br>${lineas}<br><br>Si la necesitas, vuelve a crear la divisa con el mismo nombre y ajusta su saldo.`);
+  }, 700);
 }

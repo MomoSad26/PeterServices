@@ -1,3 +1,12 @@
+## 2026-11-25 — Protección del balance e informe de tarifas
+
+- **Borrar una entrega pendiente de «Pagar a»:** antes de borrarla se avisa «Esta entrega dejará de descontarse del balance. ¿Prefieres marcarla como pagada?» con tres opciones: marcar como pagada (flujo normal de pago, con tarifa), eliminar de todos modos o cancelar.
+- **Divisa inexistente:** si un movimiento no se puede aplicar porque su divisa ya no existe, se muestra «Movimiento no aplicado» con el importe y la divisa (antes solo quedaba en la consola). Los avisos de una misma operación se agrupan y aparecen al terminar, sin cortar el «Deshacer».
+- **Borrar una divisa usada por mensajeros:** se listan los mensajeros que descuentan su tarifa en ella y se elige otra divisa (o ninguna). El cambio solo se aplica si finalmente se confirma el borrado.
+- **Panel → Tarifas a mensajeros:** fila con lo pagado esta semana y un informe por mensajero (viajes y total por divisa) para esta semana, la pasada, este mes y el pasado. Lee la copia guardada en cada deuda, así que coincide con lo descontado.
+- En «Pagar a» la tarifa se sigue cobrando por destinatario: dos destinatarios son dos lugares, dos viajes.
+- Pruebas: sección 6g, 152 comprobaciones OK. Caché PWA `remesas-v44`. No se compiló APK.
+
 ## 2026-11-25 — Revisión de la rama de respaldos seguros
 
 - La rama `fix/backup-import-safety-android-open` se integró en `main` tras pasar todas las pruebas.

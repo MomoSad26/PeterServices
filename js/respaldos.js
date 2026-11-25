@@ -457,7 +457,7 @@ async function ejecutarReemplazoProtegido(incoming){
     return true;
   }catch(err){
     closeModal();
-    console.error('Restauración cancelada sin borrar la base actual:',err);
+    console.warn('Restauración cancelada sin borrar la base actual:',err);
     alertDialog('No se reemplazaron los datos',err && err.message ? err.message : 'No se pudo completar la restauración. La base local se conservó.');
     return false;
   }finally{

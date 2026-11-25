@@ -3,6 +3,12 @@
  * Hay dos modos explícitos: fusión y reemplazo total. Los respaldos antiguos
  * siguen siendo compatibles mediante mergeConDefaults().
  * ---------------------------------------------------------------------- */
+function baseLocalVaciaParaFusion(){
+  const tablas=['clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas',
+    'destinatarios','mensajeros','compradores','transferencias'];
+  return tablas.every(t=>!Array.isArray(DB[t])||DB[t].length===0) &&
+    (DB.divisas||[]).every(d=>Number(d.saldo||0)===0);
+}
 function validarRespaldoImportable(incoming){
   const esObjeto = v => !!v && typeof v==='object' && !Array.isArray(v);
   if(!esObjeto(incoming)) throw new Error('El contenido del respaldo no es un objeto válido.');
@@ -96,12 +102,19 @@ function mergeImport(incoming){
   const tablas=['divisas','paises','monedas','clientes','trabajadores','destinatarios','mensajeros','compradores','envios','ventas','compras','gastos','in_out','transferencias','deudas'];
   const mapas={};tablas.forEach(k=>mapas[k]=new Map());
   const divisasNuevas=new Set();
+  // En un dispositivo realmente vacío no hay saldos locales que preservar:
+  // sus divisas predeterminadas deben adoptar el snapshot del respaldo. Esto
+  // también conserva saldos de apertura antiguos que no estén representados
+  // por movimientos. En cualquier base con datos o saldos locales se mantiene
+  // la suma incremental habitual de las operaciones nuevas.
+  const usarSaldosSnapshot=baseLocalVaciaParaFusion() && Array.isArray(incoming.divisas) &&
+    incoming.divisas.every(d=>d && Object.prototype.hasOwnProperty.call(d,'saldo') && Number.isFinite(Number(d.saldo)));
   // Traduce los ids de cada split cuando el envío importado coincide con uno local.
   const mapasEntregasEnvio=new Map();
   // Operaciones: cada registro local solo puede emparejarse con UN registro
   // del archivo. Sin esto, dos operaciones idénticas del mismo minuto (p. ej.
   // un envío y su duplicado) se importaban como una sola y la segunda se perdía.
-  const OPERACIONES=['envios','ventas','compras','gastos','in_out','transferencias','deudas'];
+  const OPERACIONES=['clientes','trabajadores','destinatarios','mensajeros','compradores','envios','ventas','compras','gastos','in_out','transferencias','deudas'];
   const emparejados={};OPERACIONES.forEach(k=>emparejados[k]=new Set());
   const norm=v=>normalizarTexto(String(v||''));
   const num=v=>Number.isFinite(Number(v))?Number(v):0;
@@ -129,7 +142,8 @@ function mergeImport(incoming){
         const oi=ot&&mapas[ot].has(r.origen_id)?mapas[ot].get(r.origen_id):r.origen_id;
         return `origen:${r.origen}:${oi}:${r.tipo}:${String(r.origen_detalle_id??'')}`;
       }
-      return `${norm(r.tipo)}|${norm(r.persona)}|${num(r.monto)}|${norm(r.divisa)}|${ts(r)}|${r.tipo==='me_deben'?meDebenTipo(r):num(r.afecta_balance)}`;
+      const comprador = r.comprador_id!=null ? 'comprador:'+String(r.comprador_id) : 'legacy';
+      return `${norm(r.tipo)}|${norm(r.persona)}|${num(r.monto)}|${norm(r.divisa)}|${ts(r)}|${r.tipo==='me_deben'?meDebenTipo(r):num(r.afecta_balance)}|${comprador}`;
     }
     const copy={...r};delete copy.id;return JSON.stringify(Object.keys(copy).sort().map(k=>[k,copy[k]]));
   }
@@ -172,6 +186,10 @@ function mergeImport(incoming){
         if(usados)usados.add(existing.id);
         if(r.id!=null)mapas[t].set(r.id,existing.id);
         if(t==='divisas'){
+          if(usarSaldosSnapshot){
+            existing.saldo=num(r.saldo);
+            divisasNuevas.add(r.nombre);
+          }
           const visibleImportado=r.nombre_visible||r.nombre;
           const visibleLocal=existing.nombre_visible||existing.nombre;
           const choca=(DB.divisas||[]).some(x=>x.id!==existing.id && norm(x.nombre_visible||x.nombre)===norm(visibleImportado));

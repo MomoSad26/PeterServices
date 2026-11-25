@@ -133,11 +133,12 @@ function bytesABase64(bytes){
 const AUTO_RESPALDO_DIAS = 7;
 function respaldoAutomaticoNativo(){ return !!(window.AndroidBridge && window.AndroidBridge.saveAutoBackup); }
 function hayDatosQueRespaldar(){
-  return ['clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas'].some(k=>(DB[k]||[]).length>0);
+  return ['clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas',
+    'destinatarios','mensajeros','compradores','transferencias'].some(k=>(DB[k]||[]).length>0);
 }
 let respaldoAutoEnCurso = false;
 async function hacerRespaldoAutomatico({forzar=false}={}){
-  if(respaldoAutoEnCurso || !respaldoAutomaticoNativo() || !cifradoDisponible()) return false;
+  if(respaldoAutoEnCurso || importacionRespaldoEnCurso || !respaldoAutomaticoNativo() || !cifradoDisponible()) return false;
   if(!forzar && (!hayDatosQueRespaldar() || diasDesde(DB.meta.ultimo_respaldo_auto) < AUTO_RESPALDO_DIAS)) return false;
   respaldoAutoEnCurso = true;
   try{
@@ -383,6 +384,7 @@ async function ejecutarFusionImportacion(incoming){
 }
 
 async function guardarRespaldoPrevioReemplazo(){
+  if(respaldoAutoEnCurso) throw new Error('Hay un respaldo automático en curso. Espere a que termine y vuelva a iniciar el reemplazo.');
   if(!respaldoAutomaticoNativo()){
     throw new Error('El reemplazo completo está disponible desde la APK de Android, donde se puede guardar y verificar automáticamente la copia previa. Abra PeterServices desde la APK para continuar.');
   }
@@ -429,6 +431,10 @@ function abrirConfirmacionReemplazo(incoming,nombreArchivo){
 async function ejecutarReemplazoProtegido(incoming){
   if(importacionRespaldoEnCurso) return false;
   importacionRespaldoEnCurso=true;
+  openModal(`
+    <div class="modal-title">Restaurando respaldo…</div>
+    <div class="modal-msg">Se está guardando una copia cifrada de los datos actuales. No cierre PeterServices ni interrumpa este proceso.</div>
+  `,{center:true});
   try{
     validarRespaldoImportable(incoming);
     if(typeof escriturasPendientes==='number' && escriturasPendientes>0){
@@ -441,10 +447,12 @@ async function ejecutarReemplazoProtegido(incoming){
       throw new Error('Se detectó un guardado pendiente. La copia previa se guardó, pero no se reemplazaron los datos. Vuelva a intentarlo.');
     }
     const resumen=await reemplazarImport(incoming);
+    closeModal();
     alertDialog('Restauración completada',
       `Se restauró el contenido del archivo. Registros cargados: ${resumen.reemplazados}. Copia previa guardada en Descargas/Remesas: ${copiaNombre}.`);
     return true;
   }catch(err){
+    closeModal();
     console.error('Restauración cancelada sin borrar la base actual:',err);
     alertDialog('No se reemplazaron los datos',err && err.message ? err.message : 'No se pudo completar la restauración. La base local se conservó.');
     return false;

@@ -64,7 +64,8 @@ function defaultDB(){
 
 let DB = null; // se inicializa de forma asíncrona en bootstrap() antes de la primera ruta
 
-function normalizarNombresDeudasAutomaticas(){
+function normalizarNombresDeudasAutomaticas(opciones={}){
+  const guardar = opciones.guardar !== false;
   let changed = false;
   DB.deudas.forEach(d=>{
     if(d.origen==='venta'){
@@ -85,10 +86,12 @@ function normalizarNombresDeudasAutomaticas(){
       }
     }
   });
-  if(changed) save();
+  if(changed && guardar) save();
+  return changed;
 }
 
-function asegurarNombreVisibleDivisas(){
+function asegurarNombreVisibleDivisas(opciones={}){
+  const guardar = opciones.guardar !== false;
   let changed=false;
   (DB.divisas||[]).forEach(d=>{
     if(typeof d.nombre_visible!=='string' || !d.nombre_visible.trim()){
@@ -205,23 +208,34 @@ function persist(dbObj){
   if(dbBackend === 'indexeddb'){
     escriturasPendientes++;
     const avisoLento = setTimeout(actualizarIndicadorGuardado, 150); // evita parpadeo en guardados rápidos (lo normal)
-    idbSet(DB_KEY, data).catch(e=>{
+    return idbSet(DB_KEY, data).catch(e=>{
       console.error('Error guardando en IndexedDB, se usa localStorage como respaldo', e);
       dbBackend = 'localstorage';
-      try{ localStorage.setItem(DB_KEY, JSON.stringify(data)); }catch(e2){ console.error('Error guardando datos', e2); }
+      try{
+        localStorage.setItem(DB_KEY, JSON.stringify(data));
+        return true;
+      }catch(e2){
+        console.error('Error guardando datos', e2);
+        throw e2;
+      }
     }).finally(()=>{
       clearTimeout(avisoLento);
       escriturasPendientes = Math.max(0, escriturasPendientes-1);
       actualizarIndicadorGuardado();
     });
-  } else {
-    try{ localStorage.setItem(DB_KEY, JSON.stringify(data)); }catch(e){ console.error('Error guardando datos', e); }
+  }
+  try{
+    localStorage.setItem(DB_KEY, JSON.stringify(data));
+    return Promise.resolve(true);
+  }catch(e){
+    console.error('Error guardando datos', e);
+    return Promise.reject(e);
   }
 }
 // Cuenta cada cambio guardado. Sirve para "Deshacer": solo se puede deshacer
 // una eliminación si no hubo NINGÚN otro cambio después de ella.
 let contadorCambios = 0;
-function save(){ contadorCambios++; persist(DB); }
+function save(){ contadorCambios++; return persist(DB); }
 
 function tamanioBaseDatosBytes(){
   try{ return new Blob([JSON.stringify(DB)]).size; }catch(e){ return 0; }

@@ -284,7 +284,7 @@ function renderRespaldos(content){
     </div>
     <div class="card">
       <div style="font-weight:700;margin-bottom:6px;">Importar desde archivo</div>
-      <div class="subtle" style="margin-bottom:14px;">Elija entre fusionar el respaldo con los datos actuales o reemplazar toda la información local por la del archivo. El reemplazo requiere una confirmación escrita.</div>
+      <div class="subtle" style="margin-bottom:14px;">Fusionar conserva la información local y añade registros que no reconoce como equivalentes. Reemplazar restaura el contenido del archivo y elimina las operaciones posteriores; antes guarda una copia cifrada del estado actual en Descargas/Remesas.</div>
       <!-- Sin accept: Android puede clasificar .rmb como application/octet-stream. -->
       <input type="file" id="rp-file" style="display:none;">
       <button class="btn btn-outline btn-block" id="rp-import">⬆️ Seleccionar respaldo</button>
@@ -343,13 +343,13 @@ function renderRespaldos(content){
 function abrirOpcionesImportacion(){
   openModal(`
     <div class="modal-title">Importar respaldo</div>
-    <div class="modal-msg">Fusionar conserva tus datos y añade lo que falta. Reemplazar todo elimina los datos locales que no estén en el respaldo y restaura el estado del archivo.</div>
+    <div class="modal-msg">Fusionar respaldo: conserva lo actual y añade registros no equivalentes; no revierte ediciones locales. Reemplazar todo: restaura el estado del archivo y borra las operaciones locales que no estén en él. Antes crea una copia cifrada del estado actual en Descargas/Remesas.</div>
     <div class="modal-actions">
       <button class="btn btn-outline btn-block" id="rp-import-cancel">Cancelar</button>
-      <button class="btn btn-primary btn-block" id="rp-import-merge">Fusionar</button>
+      <button class="btn btn-primary btn-block" id="rp-import-merge">Fusionar respaldo</button>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-danger btn-block" id="rp-import-replace">Reemplazar todo…</button>
+      <button class="btn btn-danger btn-block" id="rp-import-replace">Reemplazar todo (borra lo actual)…</button>
     </div>
   `);
   document.getElementById('rp-import-cancel').onclick=closeModal;
@@ -360,6 +360,157 @@ function abrirOpcionesImportacion(){
     modoImportacionPendiente='reemplazar';closeModal();document.getElementById('rp-file').click();
   };
 }
+
+
+/* ---- Importación segura: validación, fusión y restauración ---- */
+let modoImportacionPendiente = 'fusionar';
+let importacionRespaldoEnCurso = false;
+const LIMITE_ARCHIVO_RESPALDO = 64 * 1024 * 1024;
+
+async function ejecutarFusionImportacion(incoming){
+  const copiaPrevia=JSON.parse(JSON.stringify(DB));
+  try{
+    const resumen=mergeImport(incoming);
+    await save();
+    alertDialog('Fusión completada',
+      `Insertados: ${resumen.insertados} · Actualizados: ${resumen.actualizados} · Omitidos (equivalentes): ${resumen.omitidos}`);
+    return true;
+  }catch(err){
+    DB=copiaPrevia;
+    try{ await save(); }catch(rollbackError){ console.error('No se pudo guardar la base anterior tras cancelar la fusión',rollbackError); }
+    throw err;
+  }
+}
+
+async function guardarRespaldoPrevioReemplazo(){
+  if(!respaldoAutomaticoNativo()){
+    throw new Error('El reemplazo completo está disponible desde la APK de Android, donde se puede guardar y verificar automáticamente la copia previa. Abra PeterServices desde la APK para continuar.');
+  }
+  if(typeof escriturasPendientes==='number' && escriturasPendientes>0){
+    throw new Error('Hay un guardado pendiente. Espere a que termine y vuelva a iniciar el reemplazo.');
+  }
+  if(!cifradoDisponible()) throw new Error('No se puede cifrar la copia de seguridad previa en este dispositivo.');
+  const bytes=await generarRespaldoCifrado();
+  const nombre=nombreRespaldo('antes-de-reemplazar');
+  const resultado=String(window.AndroidBridge.saveAutoBackup(nombre,bytesABase64(bytes))||'');
+  if(!resultado.startsWith('ok')){
+    if(resultado.includes('permiso')){
+      throw new Error('Android está solicitando permiso para guardar en Descargas. Conceda el permiso y vuelva a iniciar el reemplazo. No se modificó ningún dato.');
+    }
+    throw new Error('No se pudo guardar la copia previa en Descargas/Remesas ('+resultado+'). No se modificó ningún dato.');
+  }
+  return nombre;
+}
+
+function abrirConfirmacionReemplazo(incoming,nombreArchivo){
+  openModal(`
+    <div class="modal-title">⚠️ Reemplazar toda la información</div>
+    <div class="modal-msg">Esta acción sustituirá la base local por el contenido del respaldo seleccionado. Se perderán las operaciones, cobros, pagos y ediciones que no estén en ese archivo. Antes de continuar, PeterServices guardará una copia cifrada de los datos actuales en <strong>Descargas/Remesas</strong>.</div>
+    <div class="modal-msg">Archivo seleccionado: <strong>${escapeHtml(nombreArchivo||'respaldo')}</strong></div>
+    <label class="field-label">Escriba exactamente REEMPLAZAR para confirmar</label>
+    <input type="text" id="rp-replace-word" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="REEMPLAZAR">
+    <div class="modal-actions">
+      <button class="btn btn-outline btn-block" id="rp-replace-cancel">Cancelar</button>
+      <button class="btn btn-danger btn-block" id="rp-replace-confirm" disabled>Reemplazar todo (borra lo actual)</button>
+    </div>
+  `,{center:true});
+  const input=document.getElementById('rp-replace-word');
+  const boton=document.getElementById('rp-replace-confirm');
+  input.addEventListener('input',()=>{ boton.disabled=input.value!=='REEMPLAZAR'; });
+  document.getElementById('rp-replace-cancel').onclick=closeModal;
+  boton.onclick=async()=>{
+    if(input.value!=='REEMPLAZAR') return;
+    boton.disabled=true;
+    closeModal();
+    await ejecutarReemplazoProtegido(incoming);
+  };
+}
+
+async function ejecutarReemplazoProtegido(incoming){
+  if(importacionRespaldoEnCurso) return false;
+  importacionRespaldoEnCurso=true;
+  try{
+    validarRespaldoImportable(incoming);
+    if(typeof escriturasPendientes==='number' && escriturasPendientes>0){
+      throw new Error('Hay un guardado pendiente. Espere a que termine y vuelva a iniciar el reemplazo.');
+    }
+    // No se asigna DB ni se elimina nada hasta recibir confirmación de Android
+    // de que el archivo .rmb previo quedó guardado correctamente.
+    const copiaNombre=await guardarRespaldoPrevioReemplazo();
+    if(typeof escriturasPendientes==='number' && escriturasPendientes>0){
+      throw new Error('Se detectó un guardado pendiente. La copia previa se guardó, pero no se reemplazaron los datos. Vuelva a intentarlo.');
+    }
+    const resumen=await reemplazarImport(incoming);
+    alertDialog('Restauración completada',
+      `Se restauró el contenido del archivo. Registros cargados: ${resumen.reemplazados}. Copia previa guardada en Descargas/Remesas: ${copiaNombre}.`);
+    return true;
+  }catch(err){
+    console.error('Restauración cancelada sin borrar la base actual:',err);
+    alertDialog('No se reemplazaron los datos',err && err.message ? err.message : 'No se pudo completar la restauración. La base local se conservó.');
+    return false;
+  }finally{
+    importacionRespaldoEnCurso=false;
+  }
+}
+
+async function procesarArchivoRespaldo(file,modo='fusionar',origen='selector'){
+  if(!file) return false;
+  if(importacionRespaldoEnCurso){
+    alertDialog('Importación en curso','Espere a que termine la importación actual.');
+    return false;
+  }
+  importacionRespaldoEnCurso=true;
+  try{
+    if(file.size>LIMITE_ARCHIVO_RESPALDO) throw new Error('El respaldo supera el límite de 64 MB.');
+    if(modo==='reemplazar' && typeof escriturasPendientes==='number' && escriturasPendientes>0){
+      throw new Error('Hay un guardado pendiente. Espere a que termine y vuelva a seleccionar el respaldo.');
+    }
+    const incoming=await leerArchivoRespaldo(file);
+    if(incoming===null) return false;
+    validarRespaldoImportable(incoming);
+    if(modo==='reemplazar'){
+      abrirConfirmacionReemplazo(incoming,file.name||'respaldo');
+      return true;
+    }
+    if(typeof escriturasPendientes==='number' && escriturasPendientes>0){
+      throw new Error('Hay un guardado pendiente. Espere a que termine y vuelva a importar.');
+    }
+    return await ejecutarFusionImportacion(incoming);
+  }catch(err){
+    console.error('No se pudo procesar el respaldo:',err);
+    alertDialog('No se pudo importar el respaldo',err && err.message ? err.message : 'Verifique que el archivo sea válido y esté completo.');
+    return false;
+  }finally{
+    importacionRespaldoEnCurso=false;
+  }
+}
+
+window.onBackupFileOpened=function(base64,nombre){
+  try{
+    if(typeof base64!=='string' || !base64) throw new Error('El archivo recibido está vacío.');
+    const bin=atob(base64);
+    if(bin.length>LIMITE_ARCHIVO_RESPALDO) throw new Error('El respaldo supera el límite de 64 MB.');
+    const bytes=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    const archivo=new File([bytes],nombre||'respaldo.rmb',{type:'application/octet-stream'});
+    openModal(`
+      <div class="modal-title">Importar respaldo externo</div>
+      <div class="modal-msg">El archivo <strong>${escapeHtml(nombre||'respaldo')}</strong> está listo para importar. Al aceptar se usará únicamente <strong>Fusionar respaldo</strong>: se conservarán los datos actuales y no se reemplazará ni borrará la base local.</div>
+      <div class="modal-actions">
+        <button class="btn btn-outline btn-block" id="rp-external-cancel">Cancelar</button>
+        <button class="btn btn-primary btn-block" id="rp-external-accept">Aceptar</button>
+      </div>
+    `);
+    document.getElementById('rp-external-cancel').onclick=closeModal;
+    document.getElementById('rp-external-accept').onclick=()=>{
+      closeModal();
+      procesarArchivoRespaldo(archivo,'fusionar','externo');
+    };
+  }catch(err){
+    console.error('No se pudo preparar el respaldo externo:',err);
+    alertDialog('No se pudo abrir el respaldo',err && err.message ? err.message : 'El archivo no es válido.');
+  }
+};
 
 function configurarContrasenaRespaldo(onDone){
   openModal(`

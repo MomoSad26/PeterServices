@@ -111,9 +111,9 @@ function mergeImport(incoming){
     incoming.divisas.every(d=>d && Object.prototype.hasOwnProperty.call(d,'saldo') && Number.isFinite(Number(d.saldo)));
   // Traduce los ids de cada split cuando el envío importado coincide con uno local.
   const mapasEntregasEnvio=new Map();
-  // Operaciones: cada registro local solo puede emparejarse con UN registro
-  // del archivo. Sin esto, dos operaciones idénticas del mismo minuto (p. ej.
-  // un envío y su duplicado) se importaban como una sola y la segunda se perdía.
+  // Fichas y operaciones: cada registro local solo puede emparejarse con UN
+  // registro del archivo. Así se conservan homónimos con IDs fuente distintos
+  // y también dos operaciones idénticas del mismo minuto.
   const OPERACIONES=['clientes','trabajadores','destinatarios','mensajeros','compradores','envios','ventas','compras','gastos','in_out','transferencias','deudas'];
   const emparejados={};OPERACIONES.forEach(k=>emparejados[k]=new Set());
   const norm=v=>normalizarTexto(String(v||''));
@@ -127,7 +127,7 @@ function mergeImport(incoming){
     if(t==='mensajeros')return `${norm(r.nombre)}|${norm(r.telefono)}`;
     if(t==='compradores')return r.carnet?`carnet:${norm(r.carnet)}`:`${norm(r.nombre)}|${norm(r.nombre_completo)}|${norm(r.telefono)}`;
     if(t==='transferencias')return `${ts(r)}|${norm(r.divisa_origen)}|${num(r.cantidad_origen)}|${norm(r.divisa_destino)}|${num(r.cantidad_destino)}`;
-    if(t==='ventas')return `${ts(r)}|${norm(r.divisa_vendida)}|${num(r.cantidad_vendida)}|${norm(r.divisa_recibida)}|${num(r.cantidad_recibida)}|${norm(r.comprador_nombre)}`;
+    if(t==='ventas')return `${ts(r)}|${norm(r.divisa_vendida)}|${num(r.cantidad_vendida)}|${norm(r.divisa_recibida)}|${num(r.cantidad_recibida)}|${norm(r.comprador_nombre)}|${r.comprador_id!=null?'comprador:'+String(r.comprador_id):'legacy'}`;
     if(t==='compras')return `${ts(r)}|${norm(r.divisa_comprada)}|${num(r.cantidad_comprada)}|${norm(r.divisa_pagada)}|${num(r.cantidad_pagada)}`;
     if(t==='gastos')return `${ts(r)}|${norm(r.concepto)}|${norm(r.divisa)}|${num(r.cantidad)}`;
     if(t==='in_out')return `${ts(r)}|${norm(r.tipo)}|${norm(r.divisa)}|${num(r.cantidad)}|${norm(r.nota)}`;

@@ -701,6 +701,7 @@ function pruebasEstaticas(){
       DB.clientes.push({id:nextId('clientes'),nombre:'SOLO LOCAL PRUEBA',pais:'Prueba',telefono:'',notas:'',fecha_registro:Date.now(),activo:1});
       await save();
       window.__copiasPreviasReemplazo=[];
+      window.__fallarCopiaPrevia=true;
       // Simula la respuesta del puente Android: solo devuelve OK si recibe
       // un archivo RMBS cifrado y un nombre interno válido.
       window.AndroidBridge={
@@ -709,7 +710,7 @@ function pruebasEstaticas(){
           const valido=/^antes-de-reemplazar_[A-Za-z0-9_]+\.rmb$/.test(nombre) && bytes.slice(0,4)==='RMBS' && bytes.length>33;
           const localAntes=DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA');
           window.__copiasPreviasReemplazo.push({nombre,longitud:bytes.length,marca:bytes.slice(0,4),valido,localAntes});
-          return valido?'ok':'error:respaldo_invalido';
+          return valido&&!window.__fallarCopiaPrevia?'ok':'error:respaldo_invalido';
         }
       };
       route();
@@ -725,8 +726,18 @@ function pruebasEstaticas(){
       'la confirmación distingue mayúsculas y no acepta una palabra aproximada');
     await O.escribir('#rp-replace-word','REEMPLAZAR');
     await O.clic('#rp-replace-confirm',250);
+    await otra.p.waitForTimeout(700);
+    check(await otra.p.evaluate(()=>DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA')),
+      'si Android no confirma el guardado de la copia previa, los datos actuales permanecen intactos');
+    await otra.p.evaluate(()=>{window.__fallarCopiaPrevia=false;closeModal();});
+    await otra.p.waitForTimeout(300);
+    await O.clic('#rp-import',250); await O.clic('#rp-import-replace',250);
+    await otra.p.setInputFiles('#rp-file',rmb);
+    await otra.p.waitForTimeout(600);
+    await O.escribir('#rp-replace-word','REEMPLAZAR');
+    await O.clic('#rp-replace-confirm',250);
     await otra.p.waitForTimeout(1800);
-    const copiaPrevia=await otra.p.evaluate(()=>window.__copiasPreviasReemplazo[0]||null);
+    const copiaPrevia=await otra.p.evaluate(()=>window.__copiasPreviasReemplazo[window.__copiasPreviasReemplazo.length-1]||null);
     check(!!copiaPrevia && copiaPrevia.valido && copiaPrevia.localAntes &&
       copiaPrevia.nombre.startsWith('antes-de-reemplazar_'),
       'antes de reemplazar se guarda un RMB cifrado que todavía contiene el registro local que luego será sustituido');

@@ -764,9 +764,16 @@ function mensajeCobroParaMensajero(comprador,pendientes){
   return lineas.join('\n');
 }
 function enviarGrupoMeDebenAlMensajero(g,onNotificado){
-  const nombre=normalizarTexto(g.comprador_nombre||'');
   const ids=new Set((g.items||[]).filter(d=>d.tipo==='me_deben'&&d.estado==='pendiente').map(d=>String(d.id)));
-  const pendientes=DB.deudas.filter(d=>d.tipo==='me_deben'&&d.estado==='pendiente'&&ids.has(String(d.id)));
+  const compradorId=g.comprador_id!=null?String(g.comprador_id):null;
+  const tipoDeuda=g.items?.[0]?meDebenTipo(g.items[0]):g.tipo_me_deben;
+  // La lista se muestra por comprador + divisa + tipo, pero el mensaje de
+  // cobro reúne todas las divisas del mismo comprador verificado. Para grupos
+  // legacy sin ID se limita estrictamente a g.items y se mantiene la alerta
+  // de identidad no verificada: nunca se amplía por coincidencia de nombre.
+  const pendientes=DB.deudas.filter(d=>d.tipo==='me_deben'&&d.estado==='pendiente'&&
+    (compradorId!==null?String(d.comprador_id??'')===compradorId:ids.has(String(d.id)))&&
+    (tipoDeuda==null||meDebenTipo(d)===tipoDeuda));
   const seleccionarMensajero=()=>openSelectorEntrega('mensajeros',m=>{
     if(!m)return;
     const numero=limpiarNumeroWhatsApp(m.telefono);

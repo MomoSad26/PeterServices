@@ -706,18 +706,29 @@ function pruebasEstaticas(){
       'fusionar el mismo respaldo otra vez no duplica ningún tipo de registro');
     check(JSON.stringify(saldosTrasSegundaFusion)===JSON.stringify(saldosOrigen),
       'repetir la fusión no modifica los saldos que ya fueron importados');
-    await otra.p.evaluate(([b64,n])=>window.onBackupFileOpened(b64,n),[bytes.toString('base64'),'prueba.rmb']);
-    const O=ayudantes(otra.p);
-    check(await O.visible('#rp-external-cancel') && await O.visible('#rp-external-accept'),
+    // La apertura externa se comprueba en una instalación realmente vacía:
+    // así Cancelar debe dejarla intacta y Aceptar debe incorporar el respaldo.
+    const externa=await nuevaApp();
+    const E=ayudantes(externa.p);
+    await E.ir('#/respaldos');
+    await externa.p.evaluate(([b64,n])=>window.onBackupFileOpened(b64,n),[bytes.toString('base64'),'prueba.rmb']);
+    check(await E.visible('#rp-external-cancel') && await E.visible('#rp-external-accept'),
       'abrir un .rmb desde fuera presenta confirmación con Cancelar y Aceptar');
-    const antesCancelar=await cuenta(otra.p);
-    await O.clic('#rp-external-cancel',250);
-    check(JSON.stringify(await cuenta(otra.p))===JSON.stringify(antesCancelar),'Cancelar la apertura externa no modifica la base de datos');
-    await otra.p.evaluate(([b64,n])=>window.onBackupFileOpened(b64,n),[bytes.toString('base64'),'prueba.rmb']);
-    await O.clic('#rp-external-accept',250);
-    await otra.p.waitForTimeout(1500);
-    await otra.p.evaluate(()=>closeModal()); await otra.p.waitForTimeout(250);
-    check(JSON.stringify(await cuenta(otra.p))===JSON.stringify(await cuenta(p)),'Aceptar la apertura externa fusiona el respaldo');
+    const antesCancelar=await externa.p.evaluate(()=>JSON.stringify(DB));
+    await E.clic('#rp-external-cancel',250);
+    check(await externa.p.evaluate(()=>JSON.stringify(DB))===antesCancelar,
+      'Cancelar la apertura externa no modifica la base de datos');
+    await externa.p.evaluate(([b64,n])=>window.onBackupFileOpened(b64,n),[bytes.toString('base64'),'prueba.rmb']);
+    await E.clic('#rp-external-accept',250);
+    await externa.p.waitForTimeout(2000);
+    await externa.p.evaluate(()=>closeModal()); await externa.p.waitForTimeout(250);
+    const cuentaExterna=await cuenta(externa.p),saldosExterna=await saldos(externa.p);
+    check(JSON.stringify(cuentaExterna)===JSON.stringify(cuentaOrigen),
+      'Aceptar la apertura externa fusiona los registros del respaldo en una instalación vacía');
+    check(JSON.stringify(saldosExterna)===JSON.stringify(saldosOrigen),
+      'la apertura externa conserva los saldos de las divisas del respaldo');
+    await externa.ctx.close();
+    const O=ayudantes(otra.p);
     await otra.p.evaluate(async()=>{
       DB.clientes.push({id:nextId('clientes'),nombre:'SOLO LOCAL PRUEBA',pais:'Prueba',telefono:'',notas:'',fecha_registro:Date.now(),activo:1});
       await save();

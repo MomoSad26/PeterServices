@@ -344,13 +344,15 @@ function renderRespaldos(content){
 function abrirOpcionesImportacion(){
   openModal(`
     <div class="modal-title">Importar respaldo</div>
-    <div class="modal-msg">Fusionar respaldo: conserva lo actual y añade registros no equivalentes; no revierte ediciones locales. Reemplazar todo: restaura el estado del archivo y borra las operaciones locales que no estén en él. Antes crea una copia cifrada del estado actual en Descargas/Remesas.</div>
+    <div class="modal-msg"><strong>Fusionar respaldo:</strong> conserva lo actual, añade registros no equivalentes y puede recuperar registros que borraste después de hacer el respaldo. No revierte las ediciones posteriores; los registros equivalentes se omiten y algunas fichas pueden completar campos vacíos.</div>
+    <div class="modal-msg"><strong>Reemplazar todo:</strong> restaura la base de negocio al estado del archivo. Desaparecen las operaciones posteriores que no estén en el respaldo y reaparecen las que existían al crearlo. Antes se guarda una copia cifrada de los datos actuales en Descargas/Remesas. Las preferencias del teléfono y la contraseña local de respaldos no se sustituyen.</div>
+    ${!respaldoAutomaticoNativo() ? '<div class="modal-msg">El reemplazo completo requiere la APK de Android para verificar que la copia previa se guardó correctamente.</div>' : ''}
     <div class="modal-actions">
       <button class="btn btn-outline btn-block" id="rp-import-cancel">Cancelar</button>
       <button class="btn btn-primary btn-block" id="rp-import-merge">Fusionar respaldo</button>
     </div>
     <div class="modal-actions">
-      <button class="btn btn-danger btn-block" id="rp-import-replace">Reemplazar todo (borra lo actual)…</button>
+      <button class="btn btn-danger btn-block" id="rp-import-replace" ${respaldoAutomaticoNativo()?'':'disabled'}>Reemplazar todo (borra lo actual)…</button>
     </div>
   `);
   document.getElementById('rp-import-cancel').onclick=closeModal;

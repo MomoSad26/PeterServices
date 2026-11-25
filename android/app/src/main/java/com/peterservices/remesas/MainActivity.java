@@ -253,10 +253,17 @@ public class MainActivity extends Activity {
     @JavascriptInterface
     public String saveAutoBackup(String name, String base64) {
       try {
+        // Solo se admiten nombres internos generados por la app; nunca rutas
+        // recibidas desde contenido externo o desde archivos de respaldo.
+        if (name == null || !name.matches("[A-Za-z0-9_-]{1,80}\\.rmb")) return "error:nombre";
+        final int maxBytes = 64 * 1024 * 1024;
+        final int maxBase64Chars = ((maxBytes + 2) / 3) * 4;
+        if (base64 == null || base64.isEmpty() || base64.length() > maxBase64Chars) return "error:tamaño";
         byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+        if (bytes.length == 0 || bytes.length > maxBytes) return "error:tamaño";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           guardarConMediaStore(name, bytes);
-          limpiarRespaldosMediaStore();
+          if (name.startsWith(PREFIJO_AUTO)) limpiarRespaldosMediaStore();
         } else {
           if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_PERMISO_ALMACENAMIENTO));
@@ -368,11 +375,26 @@ public class MainActivity extends Activity {
     v.put(MediaStore.Downloads.DISPLAY_NAME, name);
     v.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
     v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + CARPETA_RESPALDOS);
+    // IS_PENDING evita que el archivo aparezca como respaldo completo si la
+    // escritura se interrumpe. Solo se publica tras cerrar y verificar el flujo.
+    v.put(MediaStore.Downloads.IS_PENDING, 1);
     ContentResolver cr = getContentResolver();
     Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
     if (uri == null) throw new Exception("no se pudo crear el archivo");
-    try (OutputStream out = cr.openOutputStream(uri)) {
-      out.write(bytes);
+    try {
+      try (OutputStream out = cr.openOutputStream(uri, "w")) {
+        if (out == null) throw new Exception("no se pudo abrir el archivo para escribir");
+        out.write(bytes);
+        out.flush();
+      }
+      ContentValues publicado = new ContentValues();
+      publicado.put(MediaStore.Downloads.IS_PENDING, 0);
+      if (cr.update(uri, publicado, null, null) != 1) {
+        throw new Exception("no se pudo publicar el respaldo guardado");
+      }
+    } catch (Exception e) {
+      cr.delete(uri, null, null);
+      throw e;
     }
   }
 

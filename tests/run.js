@@ -652,15 +652,17 @@ function pruebasEstaticas(){
       'Respaldos ofrece Fusionar y mantiene Reemplazar deshabilitado en navegador sin copia previa nativa');
     const validacionRespaldo=await p.evaluate(()=>{
       const base={divisas:[],clientes:[],trabajadores:[],envios:[],ventas:[],compras:[],gastos:[],in_out:[],deudas:[]};
-      let falta=false,duplicado=false,tablaInvalida=false,legacy=false;
+      let falta=false,duplicado=false,tablaInvalida=false,splitDuplicado=false,seqInvalida=false,legacy=false;
       try{validarRespaldoImportable({clientes:[]});}catch(e){falta=true;}
       try{validarRespaldoImportable({...base,clientes:[{id:1,nombre:'A'},{id:1,nombre:'B'}]});}catch(e){duplicado=true;}
       try{validarRespaldoImportable({...base,envios:[{id:1,entregas:{}}]});}catch(e){tablaInvalida=true;}
+      try{validarRespaldoImportable({...base,envios:[{id:1,entregas:[{id:'split-1'},{id:'split-1'}]}]});}catch(e){splitDuplicado=true;}
+      try{validarRespaldoImportable({...base,seq:{clientes:'incorrecto'}});}catch(e){seqInvalida=true;}
       try{legacy=validarRespaldoImportable(base)===true;}catch(e){}
-      return {falta,duplicado,tablaInvalida,legacy};
+      return {falta,duplicado,tablaInvalida,splitDuplicado,seqInvalida,legacy};
     });
-    check(validacionRespaldo.falta&&validacionRespaldo.duplicado&&validacionRespaldo.tablaInvalida&&validacionRespaldo.legacy,
-      'la validación rechaza tablas faltantes, IDs repetidos y splits mal formados, y admite respaldos antiguos sin tablas opcionales');
+    check(validacionRespaldo.falta&&validacionRespaldo.duplicado&&validacionRespaldo.tablaInvalida&&validacionRespaldo.splitDuplicado&&validacionRespaldo.seqInvalida&&validacionRespaldo.legacy,
+      'la validación rechaza tablas faltantes, IDs repetidos, splits mal formados y secuencias inválidas, y admite respaldos antiguos sin tablas opcionales');
     await clic('#rp-import-cancel',250);
     await clic('#rp-pwd-poner',250);
     check(await p.locator('#pc-ok').isDisabled(),

@@ -261,6 +261,10 @@ public class MainActivity extends Activity {
         if (base64 == null || base64.isEmpty() || base64.length() > maxBase64Chars) return "error:tamaño";
         byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
         if (bytes.length == 0 || bytes.length > maxBytes) return "error:tamaño";
+        // Solo se guardan respaldos cifrados de Remesas, no contenido arbitrario.
+        if (bytes.length <= 33 || bytes[0] != 0x52 || bytes[1] != 0x4D ||
+            bytes[2] != 0x42 || bytes[3] != 0x53 ||
+            (bytes[4] != 1 && bytes[4] != 2)) return "error:formato";
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
           guardarConMediaStore(name, bytes);
           if (name.startsWith(PREFIJO_AUTO)) limpiarRespaldosMediaStore();

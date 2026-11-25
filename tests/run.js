@@ -647,8 +647,9 @@ function pruebasEstaticas(){
     seccion('10. Respaldo cifrado: exportar e importar en otra instalación');
     await ir('#/respaldos');
     await clic('#rp-import');
-    check(await visible('#rp-import-merge') && await visible('#rp-import-replace'),
-      'Respaldos ofrece por separado Fusionar y Reemplazar todo');
+    check(await visible('#rp-import-merge') && await visible('#rp-import-replace') &&
+      await p.locator('#rp-import-replace').isDisabled(),
+      'Respaldos ofrece Fusionar y mantiene Reemplazar deshabilitado en navegador sin copia previa nativa');
     const validacionRespaldo=await p.evaluate(()=>{
       const base={divisas:[],clientes:[],trabajadores:[],envios:[],ventas:[],compras:[],gastos:[],in_out:[],deudas:[]};
       let falta=false,duplicado=false,tablaInvalida=false,legacy=false;
@@ -704,7 +705,8 @@ function pruebasEstaticas(){
         saveAutoBackup:(nombre,base64)=>{
           const bytes=atob(base64);
           const valido=/^antes-de-reemplazar_[A-Za-z0-9_]+\.rmb$/.test(nombre) && bytes.slice(0,4)==='RMBS' && bytes.length>33;
-          window.__copiasPreviasReemplazo.push({nombre,longitud:bytes.length,marca:bytes.slice(0,4),valido});
+          const localAntes=DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA');
+          window.__copiasPreviasReemplazo.push({nombre,longitud:bytes.length,marca:bytes.slice(0,4),valido,localAntes});
           return valido?'ok':'error:respaldo_invalido';
         }
       };
@@ -723,8 +725,9 @@ function pruebasEstaticas(){
     await O.clic('#rp-replace-confirm',250);
     await otra.p.waitForTimeout(1800);
     const copiaPrevia=await otra.p.evaluate(()=>window.__copiasPreviasReemplazo[0]||null);
-    check(!!copiaPrevia && copiaPrevia.valido && copiaPrevia.nombre.startsWith('antes-de-reemplazar_'),
-      'antes de reemplazar se guarda y verifica un respaldo RMBS cifrado con nombre propio');
+    check(!!copiaPrevia && copiaPrevia.valido && copiaPrevia.localAntes &&
+      copiaPrevia.nombre.startsWith('antes-de-reemplazar_'),
+      'antes de reemplazar se guarda un RMB cifrado que todavía contiene el registro local que luego será sustituido');
     check(!(await otra.p.evaluate(()=>DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA'))) &&
       await cuenta(otra.p)===await cuenta(p),
       'Reemplazar todo restaura el respaldo y elimina registros locales ausentes del archivo');

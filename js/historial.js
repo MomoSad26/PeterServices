@@ -421,7 +421,7 @@ function openEnvioEditModal(id,onSaved){
       cotizado_a,ganancia,divisa_ganancia,forma_ganancia:formaGanancia,fecha_hora:new Date(fechaVal).getTime(),nota,
       descuenta_ahora:e.tipo==='precio_especial'?1:descuentaAhoraSel};
     confirmDialog('¿Guardar los cambios de este envío? Se actualizarán las entregas, sus deudas y las ganancias del balance.',()=>{
-      closeModal();guardarEdicionEnvio(e,nuevo);toast('Envío actualizado');onSaved&&onSaved();
+      closeModal();if(guardarEdicionEnvio(e,nuevo)===false)return;toast('Envío actualizado');onSaved&&onSaved();
     },{okLabel:'Guardar',cancelLabel:'Cancelar',danger:false});
   };
 }

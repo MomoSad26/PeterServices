@@ -603,6 +603,22 @@ function pruebasEstaticas(){
     check(notificacionPorIdentidad[0] && !notificacionPorIdentidad[1] && !notificacionPorIdentidad[2],
       'notificar un grupo al mensajero solo marca las deudas que pertenecen a ese grupo');
 
+    seccion('6f. Grupo con identidad no verificada: avisar al mensajero');
+    const idLegacy=await p.evaluate(d1=>{
+      const nueva=()=>{const d={id:nextId('deudas'),tipo:'me_deben',persona:'Legado Sin Id',monto:5,divisa:d1,fecha:Date.now(),creado_en:Date.now(),
+        afecta_balance:0,estado:'pendiente',fecha_cierre:null,nota:'',origen:null,origen_id:null,tipo_me_deben:MEDEBEN_INFORMATIVO,comprador_nombre:'Legado Sin Id'};
+        DB.deudas.push(d);return d.id;};
+      const id=nueva();nueva();save();return id;
+    },D1);
+    await ir('#/deudas/me_deben'); await clic('#deudas-tabs .tab[data-v="me_deben"]',350);
+    await p.evaluate(id=>openDeudaGrupoDetallePorId(id,()=>route()),idLegacy); await espera(350);
+    await clic('#ddg-mensajero',300);
+    check((await texto('.modal-msg')).includes('Identidad no verificada'),'el aviso de identidad muestra su texto');
+    await clic('#cd-ok',350);
+    check(await visible('#sel-ent-list'),'«Continuar» abre el selector de mensajeros (antes lanzaba un error)');
+    await p.evaluate(()=>{closeModal();}); await espera(300); await p.evaluate(()=>{closeModal();}); await espera(300);
+    await ir('#/panel');
+
     seccion('7. Gastos: balance, eliminar y Deshacer');
     await ir('#/gastos');
     const g0 = await saldo(D1);

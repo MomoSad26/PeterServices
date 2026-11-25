@@ -1,3 +1,10 @@
+## 2026-11-25 — Revisión de la rama de respaldos seguros
+
+- La rama `fix/backup-import-safety-android-open` se integró en `main` tras pasar todas las pruebas.
+- **Corregido:** el aviso «Identidad no verificada» al enviar al mensajero un grupo legado llamaba a `confirmDialog` con los argumentos desplazados: no mostraba el texto y «Continuar» lanzaba un error, por lo que no se podía avisar al mensajero.
+- **Corregido:** si la edición de un envío quedaba bloqueada por deudas ambiguas, se mostraba igualmente «Envío actualizado».
+- Prueba 6f nueva; 141 comprobaciones OK. Caché PWA `remesas-v43`. No se compiló APK.
+
 ## 2026-11-25 — Correcciones tras primera ejecución de pruebas de restauración (rama de pruebas)
 - «Enviar al mensajero» desde «Me deben» reúne todas las divisas pendientes del mismo `comprador_id` y tipo de deuda. Los grupos legacy sin ID permanecen limitados a sus registros visibles y mantienen confirmación de identidad; no se busca por nombre.
 - La fusión usa emparejamiento uno-a-uno para fichas, de modo que dos compradores homónimos de un mismo respaldo no terminen asociados al mismo comprador local. La clave de deudas manuales también incorpora el comprador cuando existe ID.

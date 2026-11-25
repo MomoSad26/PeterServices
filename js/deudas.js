@@ -787,11 +787,13 @@ function enviarGrupoMeDebenAlMensajero(g,onNotificado){
     onNotificado&&onNotificado();
   });
   if(g.identidad_no_verificada){
-    confirmDialog('Identidad no verificada',
-      'Este grupo se formó por coincidencia de nombre porque sus deudas no tienen comprador_id. Compruebe que todos los registros pertenecen a la misma persona antes de enviar el cobro al mensajero.',
+    // confirmDialog(msg, onConfirm, opts): antes se pasaba el título como
+    // mensaje y el texto como callback, y «Continuar» lanzaba un error.
+    confirmDialog('⚠️ Identidad no verificada: este grupo se formó por coincidencia de nombre porque sus deudas no tienen comprador_id. Compruebe que todos los registros pertenecen a la misma persona antes de enviar el cobro al mensajero.',
       seleccionarMensajero,{okLabel:'Continuar',cancelLabel:'Cancelar',danger:false});
   }else seleccionarMensajero();
-}function eliminarGrupoMeDeben(g,onChange){
+}
+function eliminarGrupoMeDeben(g,onChange){
   eliminarConDeshacer('Deuda consolidada eliminada',()=>{
     const idsGrupo=new Set(g.items.map(d=>d.id));
     g.items.forEach(d=>{

@@ -649,6 +649,17 @@ function pruebasEstaticas(){
     await clic('#rp-import');
     check(await visible('#rp-import-merge') && await visible('#rp-import-replace'),
       'Respaldos ofrece por separado Fusionar y Reemplazar todo');
+    const validacionRespaldo=await p.evaluate(()=>{
+      const base={divisas:[],clientes:[],trabajadores:[],envios:[],ventas:[],compras:[],gastos:[],in_out:[],deudas:[]};
+      let falta=false,duplicado=false,tablaInvalida=false,legacy=false;
+      try{validarRespaldoImportable({clientes:[]});}catch(e){falta=true;}
+      try{validarRespaldoImportable({...base,clientes:[{id:1,nombre:'A'},{id:1,nombre:'B'}]});}catch(e){duplicado=true;}
+      try{validarRespaldoImportable({...base,envios:[{id:1,entregas:{}}]});}catch(e){tablaInvalida=true;}
+      try{legacy=validarRespaldoImportable(base)===true;}catch(e){}
+      return {falta,duplicado,tablaInvalida,legacy};
+    });
+    check(validacionRespaldo.falta&&validacionRespaldo.duplicado&&validacionRespaldo.tablaInvalida&&validacionRespaldo.legacy,
+      'la validación rechaza tablas faltantes, IDs repetidos y splits mal formados, y admite respaldos antiguos sin tablas opcionales');
     await clic('#rp-import-cancel',250);
     await clic('#rp-pwd-poner',250);
     check(await p.locator('#pc-ok').isDisabled(),
@@ -683,17 +694,37 @@ function pruebasEstaticas(){
     await otra.p.waitForTimeout(1500);
     await otra.p.evaluate(()=>closeModal()); await otra.p.waitForTimeout(250);
     check(await cuenta(otra.p)===await cuenta(p),'Aceptar la apertura externa fusiona el respaldo');
-    await otra.p.evaluate(()=>{
-      DB.clientes.push({id:nextId('clientes'),nombre:'SOLO LOCAL PRUEBA',pais:'Prueba',telefono:'',notas:'',fecha_registro:Date.now(),activo:1});save();route();
+    await otra.p.evaluate(async()=>{
+      DB.clientes.push({id:nextId('clientes'),nombre:'SOLO LOCAL PRUEBA',pais:'Prueba',telefono:'',notas:'',fecha_registro:Date.now(),activo:1});
+      await save();
+      window.__copiasPreviasReemplazo=[];
+      // Simula la respuesta del puente Android: solo devuelve OK si recibe
+      // un archivo RMBS cifrado y un nombre interno válido.
+      window.AndroidBridge={
+        saveAutoBackup:(nombre,base64)=>{
+          const bytes=atob(base64);
+          const valido=/^antes-de-reemplazar_[A-Za-z0-9_]+\\.rmb$/.test(nombre) && bytes.slice(0,4)==='RMBS' && bytes.length>33;
+          window.__copiasPreviasReemplazo.push({nombre,longitud:bytes.length,marca:bytes.slice(0,4),valido});
+          return valido?'ok':'error:respaldo_invalido';
+        }
+      };
+      route();
     });
     await O.clic('#rp-import',250); await O.clic('#rp-import-replace',250);
     await otra.p.setInputFiles('#rp-file',rmb);
     await otra.p.waitForTimeout(600);
-    check(await O.visible('#rp-replace-word') && await O.visible('#rp-replace-confirm'),
-      'Reemplazar todo requiere confirmación escrita');
+    check(await O.visible('#rp-replace-word') && await O.visible('#rp-replace-confirm') &&
+      await otra.p.locator('#rp-replace-confirm').isDisabled(),
+      'Reemplazar todo exige escribir la palabra exacta y empieza deshabilitado');
+    await O.escribir('#rp-replace-word','reemplazar');
+    check(await otra.p.locator('#rp-replace-confirm').isDisabled(),
+      'la confirmación distingue mayúsculas y no acepta una palabra aproximada');
     await O.escribir('#rp-replace-word','REEMPLAZAR');
     await O.clic('#rp-replace-confirm',250);
-    await otra.p.waitForTimeout(1500);
+    await otra.p.waitForTimeout(1800);
+    const copiaPrevia=await otra.p.evaluate(()=>window.__copiasPreviasReemplazo[0]||null);
+    check(!!copiaPrevia && copiaPrevia.valido && copiaPrevia.nombre.startsWith('antes-de-reemplazar_'),
+      'antes de reemplazar se guarda y verifica un respaldo RMBS cifrado con nombre propio');
     check(!(await otra.p.evaluate(()=>DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA'))) &&
       await cuenta(otra.p)===await cuenta(p),
       'Reemplazar todo restaura el respaldo y elimina registros locales ausentes del archivo');

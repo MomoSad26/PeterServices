@@ -15,6 +15,7 @@ function validarRespaldoImportable(incoming){
   for(const nombre of obligatorias){
     if(!Array.isArray(incoming[nombre])) throw new Error('Falta la tabla obligatoria "'+nombre+'" o no tiene un formato válido.');
   }
+  const nombresDivisas=new Set();
   for(const nombre of tablas){
     if(incoming[nombre]!==undefined && !Array.isArray(incoming[nombre])){
       throw new Error('La tabla "'+nombre+'" no tiene un formato válido.');
@@ -23,15 +24,21 @@ function validarRespaldoImportable(incoming){
     const ids = new Set();
     incoming[nombre].forEach((registro,i)=>{
       if(!esObjeto(registro)) throw new Error('Registro inválido en "'+nombre+'" (posición '+(i+1)+').');
-      if(registro.id!==undefined && registro.id!==null){
+      if(registro.id===undefined || registro.id===null) throw new Error('Hay un registro sin identificador en "'+nombre+'".');
+      {
         const id = Number(registro.id);
         if(!Number.isSafeInteger(id) || id<1) throw new Error('Hay un identificador inválido en "'+nombre+'".');
         const clave = String(id);
         if(ids.has(clave)) throw new Error('Hay identificadores duplicados en "'+nombre+'".');
         ids.add(clave);
       }
-      if(nombre==='divisas' && (typeof registro.nombre!=='string' || !registro.nombre.trim())){
-        throw new Error('Una divisa del respaldo no tiene nombre interno válido.');
+      if(nombre==='divisas'){
+        if(typeof registro.nombre!=='string' || !registro.nombre.trim()){
+          throw new Error('Una divisa del respaldo no tiene nombre interno válido.');
+        }
+        const claveDivisa=normalizarTexto(registro.nombre);
+        if(nombresDivisas.has(claveDivisa)) throw new Error('El respaldo contiene nombres internos de divisa repetidos.');
+        nombresDivisas.add(claveDivisa);
       }
       if(nombre==='envios'){
         if(registro.entregas!==undefined && !Array.isArray(registro.entregas)) throw new Error('Las entregas de un envío no tienen formato válido.');

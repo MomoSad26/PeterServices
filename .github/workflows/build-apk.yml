@@ -43,7 +43,7 @@ jobs:
         with:
           name: Remesas-apk
           path: android/Remesas.apk
-          retention-days: 1
+          retention-days: 7
 
       # Solo desde main: publica la APK con un enlace fijo
       # (releases/latest/download/Remesas.apk) para instalarla en el teléfono.

@@ -1,10 +1,34 @@
 /* ----------------------------------------------------------------------
- * Fusión de respaldos JSON/RMB.
- * Las tablas nuevas son opcionales para conservar compatibilidad con
- * respaldos antiguos. Nunca se sustituye la base local completa.
+ * Importación de respaldos JSON/RMB.
+ * Hay dos modos explícitos: fusión y reemplazo total. Los respaldos antiguos
+ * siguen siendo compatibles mediante mergeConDefaults().
  * ---------------------------------------------------------------------- */
 function hayDatosQueRespaldar(){
-  return ['clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas','compradores','transferencias'].some(k=>(DB[k]||[]).length>0);
+  return ['clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas',
+    'destinatarios','mensajeros','compradores','transferencias'].some(k=>(DB[k]||[]).length>0);
+}
+function validarRespaldoImportable(incoming){
+  if(!incoming||typeof incoming!=='object'||Array.isArray(incoming))throw new Error('Contenido inválido');
+  const tablas=['divisas','clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas',
+    'destinatarios','mensajeros','compradores','transferencias'];
+  if(!tablas.some(k=>Array.isArray(incoming[k])))throw new Error('El archivo no contiene tablas de Remesas');
+  if(incoming.divisas!==undefined&&!Array.isArray(incoming.divisas))throw new Error('La tabla de divisas no es válida');
+  return true;
+}
+function reemplazarImport(incoming){
+  validarRespaldoImportable(incoming);
+  const anterior=DB;
+  try{
+    const copia=JSON.parse(JSON.stringify(incoming));
+    DB=mergeConDefaults(copia);
+    asegurarNombreVisibleDivisas();
+    normalizarNombresDeudasAutomaticas();
+    save();
+    return {reemplazados:Object.values(DB).filter(Array.isArray).reduce((n,a)=>n+a.length,0)};
+  }catch(err){
+    DB=anterior;
+    throw err;
+  }
 }
 function mergeImport(incoming){
   const resumen={insertados:0,actualizados:0,omitidos:0};

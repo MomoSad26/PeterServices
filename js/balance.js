@@ -585,8 +585,9 @@ function editarDivisa(nombre, onDone){
     <div class="modal-title">Editar divisa — ${escapeHtml(nombreActual)}</div>
     <label class="field-label">Nombre de la divisa *</label>
     <input type="text" id="edv-nombre" maxlength="30" value="${escapeHtml(nombreActual)}">
-    <label class="field-label">Saldo</label>
+    <label class="field-label">Nuevo saldo</label>
     <input type="number" inputmode="decimal" step="0.01" id="edv-saldo" value="${d.saldo}">
+    <div class="hint">La diferencia se guardará automáticamente como Entrada o Salida en In/Out para conservar el rastro del ajuste.</div>
     <div id="edv-error" style="color:var(--red-text);font-size:13px;margin-top:10px;display:none;"></div>
     <div class="modal-actions">
       <button class="btn btn-outline btn-block" id="edv-cancel">Cancelar</button>
@@ -606,11 +607,28 @@ function editarDivisa(nombre, onDone){
     if(fallo){err.textContent=fallo;err.style.display='block';return;}
     const renombra=nombreNuevo!==nombreActual;
     const guardar=()=>{
+      const saldoAnterior=round2(Number(d.saldo||0));
+      const saldoNuevo=round2(val);
+      const diferencia=round2(saldoNuevo-saldoAnterior);
       d.nombre_visible=nombreNuevo;
-      d.saldo=round2(val);
+      d.saldo=saldoNuevo;
+      // Todo ajuste manual deja un movimiento auditable en In/Out. El efecto
+      // contable sigue siendo exactamente la diferencia introducida.
+      if(diferencia!==0){
+        const ajuste={
+          id:nextId('in_out'),
+          tipo:diferencia>0?'entrada':'salida',
+          cantidad:Math.abs(diferencia),
+          divisa:d.nombre,
+          fecha_hora:Date.now(),
+          nota:`Ajuste manual de saldo: ${fmtMoney(saldoAnterior)} → ${fmtMoney(saldoNuevo)}`,
+          ajuste_saldo:true
+        };
+        DB.in_out.push(ajuste);
+      }
       save();
       closeModal();
-      toast(renombra?'Divisa actualizada':'Saldo actualizado');
+      toast(renombra?'Divisa y saldo actualizados':'Saldo actualizado; ajuste registrado en In/Out');
       onDone&&onDone();
     };
     if(renombra){

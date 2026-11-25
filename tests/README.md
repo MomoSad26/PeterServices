@@ -40,3 +40,14 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
 Si una prueba falla tras un cambio intencionado (un texto, un id), actualiza
 la prueba en el mismo commit. Si agregas una función con efecto en saldos o
 deudas, agrega su comprobación en `run.js`.
+
+
+## Escenarios añadidos en la rama de pruebas
+
+- Las deudas legacy de envío sin `origen_detalle_id` no se asocian a la primera entrega: se marcan ambiguas cuando no hay coincidencia única y requieren asignación manual.
+- Pago, eliminación, aviso al mensajero y edición del envío deben quedar bloqueados mientras la asociación sea ambigua.
+- Compradores distintos con el mismo nombre no se agrupan cuando tienen `comprador_id` distintos; grupos legacy sin ID muestran «Identidad no verificada». La notificación afecta solo las deudas del grupo elegido.
+- El ajuste manual de saldo genera una entrada o salida In/Out por la diferencia y modifica el balance filtrado por ese importe.
+- Respaldos ofrecen Fusionar y Reemplazar todo; el reemplazo pide escribir `REEMPLAZAR`. La contraseña requiere aceptación expresa de la advertencia de pérdida.
+- El callback web de apertura externa presenta Confirmar importación (Cancelar/Aceptar); cancelar no debe cambiar DB y aceptar debe usar Fusionar.
+- Las pruebas de Playwright no pueden verificar por sí solas el selector Android «Abrir con», el flujo real ACTION_VIEW, los permisos del URI ni la instalación APK. Esos pasos deben probarse en un teléfono Android.

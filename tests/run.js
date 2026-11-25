@@ -40,6 +40,12 @@ function pruebasEstaticas(){
   check(faltanEnDisco.length===0, 'todos los scripts de index.html existen ' + faltanEnDisco.join(','));
   check(faltanEnSw.length===0, 'todos los scripts están en la caché offline (sw.js) ' + faltanEnSw.join(','));
   check(sobranEnSw.length===0, 'sw.js no lista scripts que index.html no carga ' + sobranEnSw.join(','));
+  const manifestAndroid=fs.readFileSync(path.join(RAIZ,'android/app/src/main/AndroidManifest.xml'),'utf8');
+  const actividadAndroid=fs.readFileSync(path.join(RAIZ,'android/app/src/main/java/com/peterservices/remesas/MainActivity.java'),'utf8');
+  check(manifestAndroid.includes('android.intent.action.VIEW') && manifestAndroid.includes('application/octet-stream'),
+    'Android declara apertura externa de respaldos');
+  check(actividadAndroid.includes('onNewIntent') && actividadAndroid.includes('onBackupFileOpened'),
+    'Android entrega el respaldo abierto externamente a la interfaz');
   const dir = path.join(RAIZ, '.github', 'workflows');
   for(const f of fs.readdirSync(dir)){
     const y = fs.readFileSync(path.join(dir, f), 'utf8');
@@ -348,7 +354,9 @@ function pruebasEstaticas(){
     check((await texto('#ef-add-entrega')).trim()==='+ Agregar destinatario','sin destinatarios el botón dice «+ Agregar destinatario»');
     await clic('#ef-add-entrega',250);
     check((await texto('#ef-add-entrega')).trim()==='+ Agregar otro destinatario','con un destinatario el botón cambia a «+ Agregar otro destinatario»');
-    await clic('#ef-entregas-list [data-del-split="0"]',250).catch(()=>{});
+    await clic('#ef-entregas-list [data-remove-split="0"]',250);
+    check((await texto('#ef-add-entrega')).trim()==='+ Agregar destinatario',
+      'al eliminar el único split se restaura el texto «+ Agregar destinatario»');
     await ir('#/panel');
     // Nombres: 0 o 1 destinatario → cliente; 2 o más → cada destinatario.
     const nombresPagarA=()=>p.evaluate(()=>DB.deudas.filter(d=>d.origen==='envio').map(d=>d.persona));
@@ -410,6 +418,47 @@ function pruebasEstaticas(){
     await ir('#/envio-detalle/' + envioTarifa);
     await clic('#ed-del',300); await clic('#cd-ok',450);
     check(await saldo(D1)===t1,'eliminar el envío pagado revierte también la tarifa del mensajero');
+    await ir('#/panel');
+
+    seccion('5f. Deudas legacy sin split_id: bloqueo y asignación manual');
+    const legacySplitCaso=await p.evaluate(({cid,d1,d2})=>{
+      const e={id:nextId('envios'),tipo:'cliente_directo',cliente_id:cid,trabajador_id:null,
+        cantidad_enviada:10,moneda:'USD',precio:1,cotizado_a:null,ganancia:2,divisa_ganancia:d2,
+        forma_ganancia:'Efectivo',fecha_hora:Date.now(),nota:'Prueba legacy',descuenta_ahora:false,
+        cantidad_entrega_global:200,divisa_entrega_global:d1,
+        entregas:[
+          {id:'legacy-split-a',destinatario_id:null,destinatario_nombre:'Destino A',cantidad:100,divisa:d1},
+          {id:'legacy-split-b',destinatario_id:null,destinatario_nombre:'Destino B',cantidad:100,divisa:d1}
+        ],ganancias_adicionales:[]};
+      DB.envios.push(e);
+      const d={id:nextId('deudas'),tipo:'pagar_a',persona:'Carlos Prueba – 200 '+d1,monto:200,divisa:d1,
+        fecha:Date.now(),creado_en:Date.now(),afecta_balance:0,estado:'pendiente',fecha_cierre:null,nota:'legacy',
+        origen:'envio',origen_id:e.id};
+      DB.deudas.push(d);save();return {envioId:e.id,deudaId:d.id};
+    },{cid,d1:D1,d2:D2});
+    const legacyResolucion=await p.evaluate(({e,d})=>{
+      const envio=DB.envios.find(x=>x.id===e),deuda=DB.deudas.find(x=>x.id===d);
+      const r=resolverEntregaEnvioDeDeuda(deuda,envio);
+      return {estado:r.estado,entrega:r.entrega,ambigua:deudaEnvioEntregaAmbigua(deuda,envio),
+        descuentaria:deudaEnvioDescuentaBalance(deuda,envio)};
+    },{e:legacySplitCaso.envioId,d:legacySplitCaso.deudaId});
+    check(legacyResolucion.estado==='ambigua' && legacyResolucion.entrega===null && legacyResolucion.ambigua && !legacyResolucion.descuentaria,
+      'una deuda legacy sin coincidencia única queda ambigua; no se asigna al primer split');
+    await ir('#/deudas/pagar_a');
+    await clic(`#deudas-list .list-item[data-id="${legacySplitCaso.deudaId}"]`,350);
+    check(await visible('#dd-asignar-split') && !(await visible('#dd-mensajero-btn')) && !(await visible('#dd-cerrar')),
+      'la deuda ambigua bloquea mensajero y pago, y ofrece asignación manual');
+    await clic('#dd-asignar-split',250);
+    await clic('[data-asignar-split="legacy-split-b"]',250);
+    await clic('#cd-ok',350);
+    const legacyAsignada=await p.evaluate(id=>{
+      const d=DB.deudas.find(x=>x.id===id),e=DB.envios.find(x=>x.id===d.origen_id);
+      return {split:d.origen_detalle_id,resultado:resolverEntregaEnvioDeDeuda(d,e).estado,
+        ambiguas:deudasEnvioConEntregaAmbigua(e).length};
+    },legacySplitCaso.deudaId);
+    check(legacyAsignada.split==='legacy-split-b' && legacyAsignada.resultado==='identificada' && legacyAsignada.ambiguas===0,
+      'la asignación manual guarda el ID estable del split y desbloquea el envío');
+    await p.evaluate(()=>closeModal()); await espera(300);
     await ir('#/panel');
 
     seccion('6. Me deben: deudas manuales (tres tipos)');
@@ -521,6 +570,36 @@ function pruebasEstaticas(){
     check(await saldo(D1)===vj1 && await saldo(D2)===vj2,'eliminar el último registro del viaje revierte la tarifa');
     await ir('#/panel');
 
+    seccion('6e. Compradores con nombres iguales y grupos no verificados');
+    const identidadComprador=await p.evaluate(divisa=>{
+      const crearComprador=()=>{const c={id:nextId('compradores'),nombre:'José Pérez',nombre_completo:'',telefono:'',direccion:'',activo:1};DB.compradores.push(c);return c;};
+      const c1=crearComprador(),c2=crearComprador();
+      const crearDeuda=(comprador,conId=true)=>{
+        const d={id:nextId('deudas'),tipo:'me_deben',persona:'José Pérez',monto:10,divisa,fecha:Date.now(),creado_en:Date.now(),
+          afecta_balance:0,estado:'pendiente',fecha_cierre:null,nota:'identidad',origen:null,origen_id:null,tipo_me_deben:MEDEBEN_INFORMATIVO,
+          comprador_nombre:'José Pérez'};
+        if(conId)d.comprador_id=comprador.id;
+        DB.deudas.push(d);return d.id;
+      };
+      const ids=[crearDeuda(c1),crearDeuda(c2),crearDeuda(null,false)];save();
+      const grupos=obtenerGruposMeDebenPendientes().filter(g=>g.comprador_nombre==='José Pérez');
+      return {ids,grupos:grupos.map(g=>({id:g.comprador_id,unverified:!!g.identidad_no_verificada,items:g.items.length,key:g.key}))};
+    },D1);
+    check(identidadComprador.grupos.length===3 &&
+      identidadComprador.grupos.filter(g=>g.id!==null).length===2 &&
+      identidadComprador.grupos.filter(g=>g.unverified).length===1,
+      'dos comprador_id diferentes no se fusionan; el grupo legacy queda marcado no verificado');
+    const notificacionPorIdentidad=await p.evaluate(ids=>{
+      const grupo=obtenerGruposMeDebenPendientes().find(g=>g.items.some(x=>x.id===ids[0]));
+      const mensajero=DB.mensajeros.find(m=>m.nombre==='Tito Tarifa');
+      const original=window.openSelectorEntrega;
+      window.openSelectorEntrega=(tipo,onPick)=>onPick(mensajero);
+      try{enviarGrupoMeDebenAlMensajero(grupo,()=>{});}finally{window.openSelectorEntrega=original;}
+      return ids.map(id=>!!DB.deudas.find(d=>d.id===id).mensajero_notificado_id);
+    },identidadComprador.ids);
+    check(notificacionPorIdentidad[0] && !notificacionPorIdentidad[1] && !notificacionPorIdentidad[2],
+      'notificar un grupo al mensajero solo marca las deudas que pertenecen a ese grupo');
+
     seccion('7. Gastos: balance, eliminar y Deshacer');
     await ir('#/gastos');
     const g0 = await saldo(D1);
@@ -533,6 +612,21 @@ function pruebasEstaticas(){
     check(await saldo(D1)===g0, 'eliminar el gasto devuelve el saldo');
     await clic('.toast-undo-btn', 450);
     check(await saldo(D1)===g0-30 && await p.evaluate(()=>DB.gastos.length===1), 'Deshacer restaura gasto y saldo');
+    seccion('7b. Ajuste manual del saldo con rastro en In/Out');
+    const saldoManualAntes=await saldo(D1);
+    const balanceFiltradoAntes=await p.evaluate(n=>computeFilteredBalance('Hoy')[n]||0,D1);
+    await p.evaluate(n=>editarDivisa(n,()=>route()),D1);
+    await escribir('#edv-saldo',String(saldoManualAntes+12.5));
+    await clic('#edv-save',450);
+    const ajusteManual=await p.evaluate(n=>{
+      const a=DB.in_out.filter(x=>x.ajuste_saldo&&x.divisa===n).slice(-1)[0];
+      return a?{tipo:a.tipo,cantidad:a.cantidad,nota:a.nota}:null;
+    },D1);
+    const balanceFiltradoDespues=await p.evaluate(n=>computeFilteredBalance('Hoy')[n]||0,D1);
+    check(await saldo(D1)===saldoManualAntes+12.5 && ajusteManual?.tipo==='entrada' && ajusteManual.cantidad===12.5,
+      'editar el saldo crea una entrada In/Out por la diferencia exacta');
+    check(Math.abs((balanceFiltradoDespues-balanceFiltradoAntes)-12.5)<0.001,
+      'el balance filtrado del día incorpora el ajuste manual como movimiento');
 
     seccion('8. Ventas');
     await ir('#/ventas');
@@ -552,6 +646,14 @@ function pruebasEstaticas(){
 
     seccion('10. Respaldo cifrado: exportar e importar en otra instalación');
     await ir('#/respaldos');
+    await clic('#rp-import');
+    check(await visible('#rp-import-merge') && await visible('#rp-import-replace'),
+      'Respaldos ofrece por separado Fusionar y Reemplazar todo');
+    await clic('#rp-import-cancel',250);
+    await clic('#rp-pwd-poner',250);
+    check(await p.locator('#pc-ok').isDisabled(),
+      'no se puede guardar una contraseña de respaldo sin confirmar que se guardó en un lugar seguro');
+    await p.evaluate(()=>closeModal()); await espera(250);
     const [descarga] = await Promise.all([p.waitForEvent('download'), clic('#rp-export')]);
     const rmb = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'remesas-')), 'prueba.rmb');
     await descarga.saveAs(rmb);
@@ -568,7 +670,33 @@ function pruebasEstaticas(){
     await otra.p.evaluate(()=>closeModal()); await otra.p.waitForTimeout(300);
     await otra.p.setInputFiles('#rp-file', rmb);
     await otra.p.waitForTimeout(2000);
-    check(await cuenta(otra.p)===await cuenta(p) && await saldos(otra.p)===await saldos(p), 'importar el mismo respaldo otra vez no duplica nada');
+    check(await cuenta(otra.p)===await cuenta(p) && await saldos(otra.p)===await saldos(p), 'fusionar el mismo respaldo otra vez no duplica nada');
+    await otra.p.evaluate(([b64,n])=>window.onBackupFileOpened(b64,n),[bytes.toString('base64'),'prueba.rmb']);
+    const O=ayudantes(otra.p);
+    check(await O.visible('#rp-external-cancel') && await O.visible('#rp-external-accept'),
+      'abrir un .rmb desde fuera presenta confirmación con Cancelar y Aceptar');
+    const antesCancelar=await cuenta(otra.p);
+    await O.clic('#rp-external-cancel',250);
+    check(await cuenta(otra.p)===antesCancelar,'Cancelar la apertura externa no modifica la base de datos');
+    await otra.p.evaluate(([b64,n])=>window.onBackupFileOpened(b64,n),[bytes.toString('base64'),'prueba.rmb']);
+    await O.clic('#rp-external-accept',250);
+    await otra.p.waitForTimeout(1500);
+    await otra.p.evaluate(()=>closeModal()); await otra.p.waitForTimeout(250);
+    check(await cuenta(otra.p)===await cuenta(p),'Aceptar la apertura externa fusiona el respaldo');
+    await otra.p.evaluate(()=>{
+      DB.clientes.push({id:nextId('clientes'),nombre:'SOLO LOCAL PRUEBA',pais:'Prueba',telefono:'',notas:'',fecha_registro:Date.now(),activo:1});save();route();
+    });
+    await O.clic('#rp-import',250); await O.clic('#rp-import-replace',250);
+    await otra.p.setInputFiles('#rp-file',rmb);
+    await otra.p.waitForTimeout(600);
+    check(await O.visible('#rp-replace-word') && await O.visible('#rp-replace-confirm'),
+      'Reemplazar todo requiere confirmación escrita');
+    await O.escribir('#rp-replace-word','REEMPLAZAR');
+    await O.clic('#rp-replace-confirm',250);
+    await otra.p.waitForTimeout(1500);
+    check(!(await otra.p.evaluate(()=>DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA'))) &&
+      await cuenta(otra.p)===await cuenta(p),
+      'Reemplazar todo restaura el respaldo y elimina registros locales ausentes del archivo');
     await otra.ctx.close();
     fs.rmSync(path.dirname(rmb), {recursive:true, force:true});
     await ctx.close();

@@ -91,7 +91,7 @@ function entregaEnvioDeDeuda(deuda,envio){
   const entregas=obtenerEntregasEnvio(envio);
   if(deuda?.origen_detalle_id!=null){
     const porId=entregas.find(x=>String(x.id)===String(deuda.origen_detalle_id));
-    if(porId)return porId;
+    return porId||null;
   }
   // Compatibilidad con deudas creadas antes de guardar origen_detalle_id:
   // el nombre, el importe y la divisa suelen identificar de forma única el split.

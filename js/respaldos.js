@@ -284,11 +284,10 @@ function renderRespaldos(content){
     </div>
     <div class="card">
       <div style="font-weight:700;margin-bottom:6px;">Importar desde archivo</div>
-      <div class="subtle" style="margin-bottom:14px;">Fusiona un respaldo con los datos actuales sin borrar nada.</div>
-      <!-- Sin "accept": en Android un tipo desconocido como .rmb podía quedar
-           bloqueado en el selector de archivos. El contenido se valida al leerlo. -->
+      <div class="subtle" style="margin-bottom:14px;">Elija entre fusionar el respaldo con los datos actuales o reemplazar toda la información local por la del archivo. El reemplazo requiere una confirmación escrita.</div>
+      <!-- Sin accept: Android puede clasificar .rmb como application/octet-stream. -->
       <input type="file" id="rp-file" style="display:none;">
-      <button class="btn btn-outline btn-block" id="rp-import">⬆️ Importar respaldo (cifrado o JSON antiguo)</button>
+      <button class="btn btn-outline btn-block" id="rp-import">⬆️ Seleccionar respaldo</button>
     </div>
     <div class="card">
       <div style="font-weight:700;margin-bottom:6px;">Historial</div>
@@ -316,43 +315,14 @@ function renderRespaldos(content){
     if(!ok && document.body.contains(btn)) btn.disabled = false;
   };
 
-  document.getElementById('rp-import').onclick = ()=>{
-    confirmDialog(
-      'Esta operación NO borrará sus datos actuales. Los clientes, trabajadores y envíos del archivo se fusionarán con los que ya existen. Los clientes con el mismo nombre y país se unificarán (se añadirán sus envíos). ¿Desea continuar?',
-      ()=> document.getElementById('rp-file').click(),
-      {okLabel:'Continuar', cancelLabel:'Cancelar', danger:false}
-    );
-  };
+  document.getElementById('rp-import').onclick = abrirOpcionesImportacion; 
   document.getElementById('rp-file').addEventListener('change', async (e)=>{
-    const file = e.target.files[0];
-    if(!file) return;
-    let incoming;
-    try{
-      incoming = await leerArchivoRespaldo(file);
-      if(incoming===null){ e.target.value = ''; return; } // canceló la contraseña
-      if(typeof incoming!=='object' || Array.isArray(incoming)) throw new Error('Contenido inválido');
-    }catch(err){
-      console.error(err);
-      e.target.value = '';
-      alertDialog('Error', 'No se pudo leer el respaldo. Verifique que el archivo sea un respaldo válido de la app.');
-      return;
-    }
-    e.target.value = '';
-    // Si la fusión falla a mitad de camino (archivo dañado), se vuelve al
-    // estado anterior para no dejar datos importados a medias.
-    const copiaPrevia = JSON.parse(JSON.stringify(DB));
-    let resumen;
-    try{
-      resumen = mergeImport(incoming);
-    }catch(err){
-      console.error(err);
-      DB = copiaPrevia;
-      alertDialog('Error', 'No se pudo leer el respaldo. Verifique que el archivo sea un respaldo válido de la app.');
-      return;
-    }
-    save();
-    alertDialog('Importación completada',
-      `Insertados: ${resumen.insertados} · Actualizados: ${resumen.actualizados} · Omitidos (duplicados): ${resumen.omitidos}`);
+    const file=e.target.files[0];
+    e.target.value='';
+    if(!file)return;
+    const modo=modoImportacionPendiente;
+    modoImportacionPendiente='fusionar';
+    await procesarArchivoRespaldo(file,modo,'selector');
   });
 
   const autoBtn = document.getElementById('rp-auto-ahora');
@@ -370,6 +340,27 @@ function renderRespaldos(content){
   document.getElementById('rp-ver-archivados').onclick = openVerArchivadosModal;
 }
 
+function abrirOpcionesImportacion(){
+  openModal(`
+    <div class="modal-title">Importar respaldo</div>
+    <div class="modal-msg">Fusionar conserva tus datos y añade lo que falta. Reemplazar todo elimina los datos locales que no estén en el respaldo y restaura el estado del archivo.</div>
+    <div class="modal-actions">
+      <button class="btn btn-outline btn-block" id="rp-import-cancel">Cancelar</button>
+      <button class="btn btn-primary btn-block" id="rp-import-merge">Fusionar</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-danger btn-block" id="rp-import-replace">Reemplazar todo…</button>
+    </div>
+  `);
+  document.getElementById('rp-import-cancel').onclick=closeModal;
+  document.getElementById('rp-import-merge').onclick=()=>{
+    modoImportacionPendiente='fusionar';closeModal();document.getElementById('rp-file').click();
+  };
+  document.getElementById('rp-import-replace').onclick=()=>{
+    modoImportacionPendiente='reemplazar';closeModal();document.getElementById('rp-file').click();
+  };
+}
+
 function configurarContrasenaRespaldo(onDone){
   openModal(`
     <div class="modal-title">🔒 Contraseña de respaldos</div>
@@ -378,18 +369,25 @@ function configurarContrasenaRespaldo(onDone){
     <input type="password" id="pc-1" autocomplete="new-password">
     <label class="field-label">Repita la contraseña</label>
     <input type="password" id="pc-2" autocomplete="new-password">
+    <label style="display:flex;gap:9px;align-items:flex-start;margin:12px 0;font-size:13px;line-height:1.4;">
+      <input type="checkbox" id="pc-ack" style="margin-top:2px;width:18px;height:18px;flex:none;">
+      <span>Confirmo que guardé esta contraseña en un lugar seguro y entiendo que PeterServices no puede recuperarla si la pierdo.</span>
+    </label>
     <div id="pc-error" style="color:var(--red-text);font-size:13px;margin-top:10px;display:none;"></div>
     <div class="modal-actions">
       <button class="btn btn-outline btn-block" id="pc-cancel">Cancelar</button>
-      <button class="btn btn-primary btn-block" id="pc-ok">Guardar</button>
+      <button class="btn btn-primary btn-block" id="pc-ok" disabled>Guardar</button>
     </div>
   `, {center:true});
   setTimeout(()=>document.getElementById('pc-1')?.focus(), 150);
   document.getElementById('pc-cancel').onclick = closeModal;
+  const ack=document.getElementById('pc-ack'),guardarBtn=document.getElementById('pc-ok');
+  ack.addEventListener('change',()=>{guardarBtn.disabled=!ack.checked;});
   document.getElementById('pc-ok').onclick = ()=>{
     const a = document.getElementById('pc-1').value, b = document.getElementById('pc-2').value;
     const err = document.getElementById('pc-error');
-    const fallo = a.length < 6 ? 'La contraseña debe tener al menos 6 caracteres.' : (a !== b ? 'Las contraseñas no coinciden.' : '');
+    const fallo = !ack.checked ? 'Confirme que guardó la contraseña en un lugar seguro.' :
+      (a.length < 6 ? 'La contraseña debe tener al menos 6 caracteres.' : (a !== b ? 'Las contraseñas no coinciden.' : ''));
     if(fallo){ err.textContent = fallo; err.style.display = 'block'; return; }
     guardarContrasenaRespaldo(a);
     closeModal();

@@ -66,3 +66,17 @@ Este mapa indica dónde empieza una tarea, qué otras áreas pueden verse afecta
 ## Aclaración para Compradores y deudas manuales
 
 Una deuda manual de `Me deben` también se asocia al comprador cuando su nombre normalizado coincide exactamente con el de un comprador existente, aunque no se haya elegido desde el selector. La comprobación de consolidación debe cubrir este caso además de las deudas creadas desde ventas. Al eliminar un grupo con ventas vinculadas, se eliminan esas ventas y se revierten sus efectos para no dejar operaciones huérfanas. En préstamos cobrados, el efecto neto de creación y cobro es cero; la eliminación del grupo no debe descontar nuevamente el monto.
+
+
+## Correcciones de seguridad y restauración — rama de pruebas 2026-11-25
+
+| Área modificada | Archivos de inicio | Dependencias / efectos que se deben revisar | Pruebas necesarias |
+|---|---|---|---|
+| Asignación de deuda a split legacy | `js/balance-base.js`, `js/deudas.js`, `js/historial.js`, `js/envios.js` | Balance por divisa, detalle Pagar a, aviso mensajero, edición de envío, pago/eliminación de deuda, tarifas y normalizador de arranque. | ID válido; legacy con nombre único; legacy con importe/divisa único; dos splits con mismo importe/divisa; bloqueo de pago, eliminación, mensajero y edición; asignación manual; confirmar que no se usa primer split. |
+| Identidad de comprador en «Me deben» | `js/deudas.js`, `js/importacion.js`, `js/entregas.js` | Agrupación pendiente/historial, cobro, eliminación de grupos, WhatsApp y remapeo de `comprador_id` al importar. | Dos compradores con el mismo nombre e IDs distintos deben aparecer en grupos separados. Registro legacy sin ID puede usar nombre como fallback, marcado no verificado. Notificar un grupo debe actualizar exactamente sus deudas. |
+| Ajuste manual de divisa | `js/balance.js`, `js/in-out.js`, `js/balance.js` (movimientos por divisa), reportes XLSX | Saldo general, balance filtrado, historial In/Out, reporte ejecutivo, respaldo y eliminación de divisa. | Incremento, decremento y saldo sin cambios; comprobar que solo se registra la diferencia una vez y no se modifica otra divisa. |
+| Modos de importación | `js/respaldos.js`, `js/importacion.js`, `js/db.js` | Descifrado AES-GCM, compatibilidad JSON/RMB, secuencias de IDs, referencias, balance, rollback, preferencias locales. | Fusionar dos veces sin duplicar; reemplazar con confirmación escrita; Cancelar reemplazo; error/contraseña incorrecta; archivo malformado; respaldo antiguo; comparar estados y saldos. |
+| Abrir respaldo desde Android | Manifest, `MainActivity.java`, `js/respaldos.js`, `js/importacion.js`, `android/README.md` | Intent ACTION_VIEW, singleTop/onNewIntent, URI content/file, MIME, permiso temporal de lectura, carga de WebView y confirmación. | Tocar .rmb desde Descargas; app no abierta y ya abierta; Cancelar sin cambio; Aceptar con Fusionar; backup con contraseña; MIME octet-stream; archivo no compatible y mayor a 64 MB. |
+| Caché y pruebas | `sw.js`, `tests/run.js`, `tests/README.md` | Scripts clásicos globales, dependencias, service worker y workflows manuales. | Verificar CACHE remesas-v41 y cobertura; ejecutar Playwright en Chromium y probar APK nativa separadamente. |
+
+La workflow `Build APK` solo publica una Release cuando corre desde `main`; al ejecutarse con la rama de pruebas compila y deja un artefacto temporal, sin publicar `latest`. La workflow `Pruebas` es manual y no compila APK.

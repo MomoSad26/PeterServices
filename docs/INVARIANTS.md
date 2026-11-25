@@ -1,6 +1,6 @@
 # Invariantes del proyecto Remesas
 
-Última actualización: 2026-11-03
+Última actualización: 2026-11-25
 
 Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de instalar actualizaciones. Se deben revisar antes de modificar código funcional, persistencia, navegación, PWA o Android. Si una tarea exige cambiar una de ellas, debe tratarse como una decisión técnica explícita, no como un efecto secundario.
 
@@ -76,3 +76,15 @@ No incluyas en documentación, ejemplos, capturas, issues o logs datos identific
 - Al cobrar una deuda agrupada se procesa cada registro una sola vez. Al eliminar, se revierten los efectos netos: un Préstamo ya cobrado no debe generar un segundo descuento porque su débito inicial y su cobro se compensan.
 - Una transferencia interna siempre afecta dos divisas diferentes: resta del origen y suma al destino; los cambios y eliminaciones revierten esos mismos efectos. Nunca produce ganancia ni tasa implícita.
 - Los respaldos anteriores que no tengan tablas `compradores` o `transferencias` siguen siendo válidos; la fusión no reemplaza los datos locales ni reutiliza IDs.
+
+
+## Seguridad de entregas legacy, identidad y restauración (2026-11-25)
+
+- Una deuda de envío con `origen_detalle_id` válido se asocia exclusivamente a ese split. Si no tiene ID, solo se puede resolver automáticamente por destinatario + importe + divisa cuando la coincidencia es única; si el nombre se perdió, importe + divisa solo se acepta cuando identifica un único split. Nunca se elige la primera entrega como fallback.
+- Una deuda de envío con relación ambigua no se puede pagar, eliminar ni enviar a un mensajero; tampoco se puede editar el envío que la contiene. El detalle de deuda debe ofrecer «Asignar entrega correcta», guardar el ID estable y después habilitar el flujo normal. Si se modifica esta protección, conservar bloqueo tanto en la interfaz como en los handlers.
+- Para agrupar «Me deben», usa `comprador_id` como identidad primaria. Solo los registros legacy sin ID pueden agruparse por nombre normalizado, y el grupo debe marcarse «Identidad no verificada». Las acciones de grupo (WhatsApp, cobro, etc.) deben operar sobre `g.items`/sus IDs; nunca reconstruir el conjunto buscando solo por nombre.
+- Un ajuste de saldo hecho manualmente desde Balance crea un movimiento In/Out de entrada/salida por la diferencia exacta, con `ajuste_saldo: true` y una nota que contiene saldo anterior y nuevo. No registrar el saldo completo como movimiento, solo la diferencia.
+- Respaldos tienen dos modos explícitos: Fusionar no sustituye la base local; Reemplazar todo es una restauración destructiva que solo se ejecuta después de escribir exactamente `REEMPLAZAR`. No usar el modo de reemplazo para abrir archivos externos ni iniciar una restauración sin confirmación.
+- Abrir un `.rmb` mediante Android `ACTION_VIEW` siempre muestra confirmación previa con Cancelar a la izquierda y Aceptar a la derecha. Aceptar abre el flujo Fusionar; Cancelar no cambia DB. El puente nativo solo entrega el contenido de un URI de archivo legible localmente y limita tamaño; no debe aceptar código, rutas arbitrarias ni ejecutar contenido del backup.
+- Configurar/cambiar contraseña de respaldo requiere una confirmación no premarcada de que la persona la guardó de forma segura; la contraseña no tiene recuperación.
+- Mantén el ámbito global y el orden de scripts actuales. No modularizar/refactorizar la arquitectura global como parte de estas correcciones de seguridad; cualquier migración a módulos ES debe ser una tarea separada con plan de regresión.

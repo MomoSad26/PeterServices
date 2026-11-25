@@ -40,3 +40,23 @@ gradle assembleRelease
 ```
 
 La APK se genera en `app/build/outputs/apk/release/app-release.apk`.
+
+
+## Abrir un respaldo .rmb desde Descargas o un gestor de archivos
+
+La APK declara un filtro de Android para archivos de respaldo compartidos como
+`application/octet-stream` o `application/x-remesas-backup`. Al tocar un
+archivo `.rmb` desde Descargas o un gestor compatible, Android puede ofrecer
+**PeterServices — Remesas** en «Abrir con». La actividad recibe el URI de
+contenido, lee el archivo localmente (límite de 64 MB) y lo entrega al
+importador web dentro de la APK.
+
+La app muestra un diálogo con **Cancelar** a la izquierda y **Aceptar** a la
+derecha. Aceptar inicia la lectura/descifrado y propone la modalidad segura
+de **Fusionar**; no se reemplaza la base local. Si el archivo usa contraseña,
+la aplicación la solicita como en una importación normal. Cancelar no modifica
+ningún dato.
+
+Para probarlo en un dispositivo: exporta un respaldo `.rmb`, localízalo en
+Descargas, tócalo y elige PeterServices. Comprueba primero Cancelar (sin cambios)
+y después repite y elige Aceptar para validar la fusión.

@@ -23,10 +23,22 @@
       android:exported="true"
       android:screenOrientation="portrait"
       android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
-      android:windowSoftInputMode="adjustResize">
+      android:windowSoftInputMode="adjustResize"
+      android:launchMode="singleTop">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <!-- Permite que el gestor de archivos ofrezca PeterServices al abrir respaldos. -->
+      <intent-filter android:label="PeterServices — Remesas">
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <category android:name="android.intent.category.BROWSABLE" />
+        <data android:scheme="content" />
+        <data android:scheme="file" />
+        <data android:mimeType="application/octet-stream" />
+        <data android:mimeType="application/x-remesas-backup" />
+        <data android:mimeType="application/json" />
       </intent-filter>
     </activity>
   </application>

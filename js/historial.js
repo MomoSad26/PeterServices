@@ -260,6 +260,12 @@ function duplicarEnvio(id){
 function openEnvioEditModal(id,onSaved){
   const e=DB.envios.find(x=>x.id===id);
   if(!e){toast('Envío no encontrado');return;}
+  const deudasAmbiguas=deudasEnvioConEntregaAmbigua(e);
+  if(deudasAmbiguas.length){
+    alertDialog('No se puede editar todavía',
+      `Hay ${deudasAmbiguas.length} deuda(s) antigua(s) sin una entrega identificable. Abra cada deuda en «Pagar a» y use «Asignar entrega» antes de editar este envío.`);
+    return;
+  }
   let entityTipo=e.trabajador_id?'trabajador':'cliente';
   let entity=entityTipo==='trabajador'?DB.trabajadores.find(x=>x.id===e.trabajador_id):DB.clientes.find(x=>x.id===e.cliente_id);
   if(!entity)entity={id:null,nombre:'(eliminado)'};
@@ -422,6 +428,12 @@ function openEnvioEditModal(id,onSaved){
 
 function guardarEdicionEnvio(e,nuevo){
   const deudasAnteriores=DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id);
+  const ambiguas=deudasEnvioConEntregaAmbigua(e);
+  if(ambiguas.length){
+    alertDialog('Edición bloqueada',
+      'No se modificó el envío porque hay deudas antiguas sin una entrega identificable. Asigne manualmente cada entrega desde el detalle de su deuda.');
+    return false;
+  }
   const envioAnterior={...e};
   // Revertir el envío anterior y cualquier pago que hubiera cambiado el saldo.
   applyEnvioBalance(envioAnterior,-1);

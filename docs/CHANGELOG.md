@@ -1,3 +1,13 @@
+## 2026-11-25 — Seguridad de deudas legacy, restauración explícita y apertura externa de respaldos (rama de pruebas)
+
+- **Deudas legacy de envíos:** se elimina la asociación silenciosa a la primera entrega. Las deudas antiguas pueden resolverse por destinatario + importe + divisa cuando la coincidencia es única; si el nombre se perdió, se admite importe + divisa solo si identifica un único split. Si no hay una relación única, queda ambigua y se bloquea pago, eliminación, aviso al mensajero y edición del envío hasta que la persona asigne manualmente la entrega correcta. La asignación guarda `origen_detalle_id`.
+- **Identidad de compradores:** los grupos de «Me deben» se identifican por `comprador_id` cuando existe; solo las deudas sin ID usan nombre normalizado como compatibilidad legacy y aparecen marcadas «Identidad no verificada». Notificar un grupo al mensajero afecta únicamente los registros que pertenecen a ese grupo.
+- **Ajustes manuales de saldo:** cambiar un saldo desde Balance crea un registro In/Out por la diferencia, con concepto y marca de ajuste, para que el cambio quede en historial y en balance filtrado.
+- **Importar respaldos:** se separan «Fusionar» (comportamiento anterior, sin borrar los datos actuales) y «Reemplazar todo» (restaura el estado del archivo y exige escribir exactamente `REEMPLAZAR`). Al configurar una contraseña de respaldo se requiere confirmar que se guardó en un lugar seguro.
+- **Abrir un respaldo desde Android:** la APK declara el tipo de archivo para que Android pueda ofrecer PeterServices al abrir un `.rmb` desde Descargas/gestor de archivos. La app presenta «Importar respaldo», con Cancelar a la izquierda y Aceptar a la derecha. La apertura externa siempre usa Fusionar; nunca reemplaza los datos locales automáticamente. El archivo se lee por URI local con límite de 64 MB.
+- Caché PWA incrementada a `remesas-v41`. Se añadieron regresiones Playwright para identidad/ambigüedad, asignación manual, ajuste de saldo, importación y apertura externa simulada.
+- Trabajo aislado en `fix/backup-import-safety-android-open`; no se modificó `main`, no se publicó Release ni se compiló APK durante esta tarea. Las pruebas deben ejecutarse antes de considerar la rama lista para instalar.
+
 ## 2026-11-17 — Tarifa del mensajero también en «Me deben»
 
 - Al marcar cobrada una deuda o un grupo de «Me deben» que se envió a un mensajero con tarifa y divisa de descuento, se descuenta su tarifa (misma confirmación, mismo aviso si falta la divisa y mismo registro «Tarifa mensajero» en el historial por divisa).

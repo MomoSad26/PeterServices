@@ -49,11 +49,15 @@ function eliminarDeudaAutomaticaSiPendiente(origen, origen_id){
 
 function deudaCompradorNombre(d){
   if(!d)return '';
-  const actual=compradorPorId(d.comprador_id) || (DB.compradores||[]).find(c=>normalizarTexto(c.nombre)===normalizarTexto(d.comprador_nombre||d.persona||''));
+  const actual=d.comprador_id!=null
+    ? compradorPorId(d.comprador_id)
+    : (DB.compradores||[]).find(c=>normalizarTexto(c.nombre)===normalizarTexto(d.comprador_nombre||d.persona||''));
   return d.comprador_nombre || actual?.nombre || '';
 }
 function deudaCompradorDatos(d){
-  const actual=compradorPorId(d?.comprador_id) || (DB.compradores||[]).find(c=>normalizarTexto(c.nombre)===normalizarTexto(d?.comprador_nombre||d?.persona||''));
+  const actual=d?.comprador_id!=null
+    ? compradorPorId(d.comprador_id)
+    : (DB.compradores||[]).find(c=>normalizarTexto(c.nombre)===normalizarTexto(d?.comprador_nombre||d?.persona||''));
   return {
     id:d?.comprador_id??null,
     nombre:d?.comprador_nombre || actual?.nombre || '',
@@ -72,10 +76,15 @@ function obtenerGruposMeDebenEstado(estado){
     // la fila salía con data-id="undefined" y no abría nada (deudas manuales
     // de "Me deben", también ya cobradas en Historial).
     if(!nombre){grupos.set('deuda:'+d.id,{...d,key:'deuda:'+d.id,esGrupoVirtual:false,items:[d],monto:Number(d.monto||0),divisa:d.divisa,tipo_me_deben:meDebenTipo(d),persona:d.persona});return;}
-    const clave=normalizarTexto(nombre)+'|'+String(d.divisa||'')+'|'+String(meDebenTipo(d));
+    const datos=deudaCompradorDatos(d);
+    const compradorId=d.comprador_id!=null?String(d.comprador_id):null;
+    const identidad=compradorId!==null?'id:'+compradorId:'nombre:'+normalizarTexto(nombre);
+    const clave=identidad+'|'+String(d.divisa||'')+'|'+String(meDebenTipo(d));
     if(!grupos.has(clave)){
-      const datos=deudaCompradorDatos(d);
-      grupos.set(clave,{key:clave,esGrupoVirtual:true,comprador:datos,comprador_nombre:nombre,divisa:d.divisa,tipo_me_deben:meDebenTipo(d),items:[],monto:0,fecha_primera:d.fecha||d.creado_en||0,fecha_ultima:d.fecha||d.creado_en||0});
+      grupos.set(clave,{key:clave,esGrupoVirtual:true,comprador:datos,comprador_nombre:nombre,
+        comprador_id:compradorId,identidad_no_verificada:compradorId===null,
+        divisa:d.divisa,tipo_me_deben:meDebenTipo(d),items:[],monto:0,
+        fecha_primera:d.fecha||d.creado_en||0,fecha_ultima:d.fecha||d.creado_en||0});
     }
     const g=grupos.get(clave);g.items.push(d);g.monto=round2(g.monto+Number(d.monto||0));
     const fecha=Number(d.fecha||d.creado_en||0);g.fecha_primera=Math.min(g.fecha_primera||fecha,fecha);g.fecha_ultima=Math.max(g.fecha_ultima||fecha,fecha);
@@ -238,7 +247,7 @@ function deudaRowHtml(d){
         <div class="avatar">🤝</div>
         <div class="li-main">
           <div class="li-title">${escapeHtml(nombreGrupoMeDeben(d))}</div>
-          <div class="li-sub">${conteoGrupoMeDeben(d)} · ${escapeDivisa(d.divisa)}</div>
+          <div class="li-sub">${conteoGrupoMeDeben(d)} · ${escapeDivisa(d.divisa)}${d.identidad_no_verificada?' · ⚠️ Identidad no verificada':''}</div>
         </div>
         <div class="li-trail">
           <div class="li-amount">${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)}</div>
@@ -265,7 +274,7 @@ function deudaRowHtml(d){
 function deudaHistorialRowHtml(d){
   if(d && d.esGrupoVirtual){
     const cierre=Math.max(...d.items.map(x=>Number(x.fecha_cierre||0)));
-    return `<div class="list-item" data-grupo-id="${d.items[0]?.id??''}" data-estado-grupo="cobrado"><div class="avatar">🤝</div><div class="li-main"><div class="li-title">${escapeHtml(nombreGrupoMeDeben(d))}</div><div class="li-sub">${conteoGrupoMeDeben(d)} · ${escapeDivisa(d.divisa)} · Cobrado el ${fmtDateShort(cierre)}</div></div><div class="li-trail"><div class="li-amount">${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)}</div><div style="margin-top:4px;">${estadoBadgeHtml('cobrado')}</div><div style="margin-top:4px;">${etiquetaTipoGrupoMeDeben(d)}</div>${d.tipo_me_deben===MEDEBEN_PRESTAMO?'<div style="margin-top:4px;"><span class="badge badge-descuenta">Descontar al pagar</span></div>':''}</div></div>`;
+    return `<div class="list-item" data-grupo-id="${d.items[0]?.id??''}" data-estado-grupo="cobrado"><div class="avatar">🤝</div><div class="li-main"><div class="li-title">${escapeHtml(nombreGrupoMeDeben(d))}</div><div class="li-sub">${conteoGrupoMeDeben(d)} · ${escapeDivisa(d.divisa)} · Cobrado el ${fmtDateShort(cierre)}${d.identidad_no_verificada?' · ⚠️ Identidad no verificada':''}</div></div><div class="li-trail"><div class="li-amount">${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)}</div><div style="margin-top:4px;">${estadoBadgeHtml('cobrado')}</div><div style="margin-top:4px;">${etiquetaTipoGrupoMeDeben(d)}</div>${d.tipo_me_deben===MEDEBEN_PRESTAMO?'<div style="margin-top:4px;"><span class="badge badge-descuenta">Descontar al pagar</span></div>':''}</div></div>`;
   }
   const esMeDeben = d.tipo==='me_deben';
   return `
@@ -474,13 +483,50 @@ function openDeudaEditModal(id,onSaved){
   };
 }
 
+function openAsignarEntregaManual(deudaId,envioId,onChange){
+  const deuda=DB.deudas.find(x=>x.id===deudaId);
+  const envio=DB.envios.find(x=>x.id===envioId);
+  if(!deuda||!envio)return;
+  const entregas=obtenerEntregasEnvio(envio);
+  if(!entregas.length){alertDialog('Sin entregas','Este envío no tiene entregas disponibles para asignar.');return;}
+  openModal(`
+    <div class="modal-title">Asignar entrega correcta</div>
+    <div class="modal-msg">Seleccione manualmente cuál de estas entregas corresponde a esta deuda. La asociación se guardará por identificador y no volverá a depender del nombre.</div>
+    <div id="dd-split-options">
+      ${entregas.map((x,i)=>`<button type="button" class="list-item" data-asignar-split="${escapeHtml(String(x.id))}" style="width:100%;text-align:left;border:0;background:transparent;">
+        <span class="avatar">${i+1}</span><span class="li-main"><span class="li-title">${escapeHtml(x.destinatario_nombre||'Sin destinatario')}</span><span class="li-sub">${fmtMoney(x.cantidad)} ${escapeDivisa(x.divisa)}</span></span>
+      </button>`).join('')}
+    </div>
+    <div class="modal-actions"><button class="btn btn-outline btn-block" id="dd-split-cancel">Cancelar</button></div>
+  `);
+  document.getElementById('dd-split-cancel').onclick=closeModal;
+  document.querySelectorAll('[data-asignar-split]').forEach(btn=>btn.onclick=()=>{
+    const split=entregas.find(x=>String(x.id)===String(btn.dataset.asignarSplit));
+    if(!split)return;
+    closeModal();
+    const coincide=Number(split.cantidad)===Number(deuda.monto)&&mismasDivisas(split.divisa,deuda.divisa);
+    const aviso=coincide
+      ? `¿Confirmar que esta deuda corresponde a «${escapeHtml(split.destinatario_nombre||'Sin destinatario')}» por ${fmtMoney(split.cantidad)} ${escapeDivisa(split.divisa)}?`
+      : `La deuda tiene ${fmtMoney(deuda.monto)} ${escapeDivisa(deuda.divisa)}, pero la entrega seleccionada es ${fmtMoney(split.cantidad)} ${escapeDivisa(split.divisa)}. ¿Asignarla de todos modos? Revise los datos antes de continuar.`;
+    confirmDialog(aviso,()=>{
+      deuda.origen_detalle_id=split.id;
+      deuda.persona=personaDeudaEnvio(envio,split);
+      save();
+      toast('Entrega asociada correctamente');
+      openDeudaDetalle(deuda.id,onChange);
+    },{okLabel:'Asignar',cancelLabel:'Cancelar',danger:false});
+  });
+}
+
 function openDeudaDetalle(id, onChange){
   const d = DB.deudas.find(x=>x.id===id);
   if(!d) return;
   const esMeDeben = d.tipo==='me_deben';
   // Datos de entrega (Menú Entregas): solo en deudas que vienen de un envío.
   const envioDeuda = (!esMeDeben && d.origen==='envio') ? DB.envios.find(x=>x.id===d.origen_id) : null;
-  const splitDeuda = envioDeuda ? entregaEnvioDeDeuda(d,envioDeuda) : null;
+  const resolucionEntrega = envioDeuda ? resolverEntregaEnvioDeDeuda(d,envioDeuda) : null;
+  const splitDeuda = resolucionEntrega?.entrega || null;
+  const entregaAmbigua = resolucionEntrega?.estado==='ambigua';
   const envioParaMensajero = envioDeuda && splitDeuda ? {
     ...envioDeuda, split_id:splitDeuda.id, cantidad_pagada:splitDeuda.cantidad, divisa_entrega:splitDeuda.divisa,
     destinatario_id:splitDeuda.destinatario_id, destinatario_nombre:splitDeuda.destinatario_nombre,
@@ -488,7 +534,7 @@ function openDeudaDetalle(id, onChange){
     mensajero_notificado_nombre:splitDeuda.mensajero_notificado_nombre,
     mensajero_notificado_fecha:splitDeuda.mensajero_notificado_fecha
   } : envioDeuda;
-  const puedeEnviarAMensajero = !!envioParaMensajero && d.estado==='pendiente' && !!destinatarioActivoDeEnvio(envioParaMensajero);
+  const puedeEnviarAMensajero = !entregaAmbigua && !!envioParaMensajero && d.estado==='pendiente' && !!destinatarioActivoDeEnvio(envioParaMensajero);
   openModal(`
     <div class="modal-title">${esMeDeben?'Me deben':'Pagar a'} — ${escapeHtml(textoDivisasVisibles(d.persona))}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">
@@ -502,8 +548,10 @@ function openDeudaDetalle(id, onChange){
       ${d.tarifa_mensajero ? `<div class="sumrow"><span class="k">Tarifa mensajero</span><span class="v">-${fmtMoney(d.tarifa_mensajero.monto)} ${escapeDivisa(d.tarifa_mensajero.divisa)} (${escapeHtml(d.tarifa_mensajero.mensajero_nombre||'')})</span></div>` : ''}
       ${envioParaMensajero && envioParaMensajero.destinatario_id!=null ? `<div class="sumrow"><span class="k">Destinatario</span><span class="v">${escapeHtml(destinatarioNombreDeEnvio(envioParaMensajero))}</span></div>` : ''}
       ${envioParaMensajero ? `<div class="sumrow" id="dd-mensajero-row" style="${envioParaMensajero.mensajero_notificado_fecha?'':'display:none;'}"><span class="k">Mensajero notificado</span><span class="v" id="dd-mensajero">${escapeHtml(mensajeroNotificadoTexto(envioParaMensajero))}</span></div>` : ''}
+      ${entregaAmbigua?'<div class="hint" style="margin:10px 0;">⚠️ Esta deuda antigua no tiene una entrega identificable. No se permitirá pagarla, eliminarla ni notificar al mensajero hasta que se asigne manualmente el split correcto.</div>':''}
       <div class="sumrow"><span class="k">Nota</span><span class="v">${escapeHtml(d.nota || 'Sin nota')}</span></div>
     </div>
+    ${entregaAmbigua ? '<div class="modal-actions"><button class="btn btn-primary btn-block" id="dd-asignar-split">🔗 Asignar entrega correcta</button></div>' : ''}
     ${puedeEnviarAMensajero ? `<div class="modal-actions"><button class="btn btn-primary btn-block" id="dd-mensajero-btn">📤 Enviar al mensajero</button></div>` : ''}
     <div class="modal-actions" id="dd-actions-top"></div>
     <div class="modal-actions" id="dd-actions-bottom"></div>
@@ -515,7 +563,7 @@ function openDeudaDetalle(id, onChange){
     ${deudaEsManualPendiente(d)?'<button class="btn btn-primary btn-block" id="dd-edit">✏️ Editar</button>':''}
     <button class="btn btn-danger btn-block" id="dd-del">Eliminar</button>
   `;
-  if(d.estado==='pendiente'){
+  if(d.estado==='pendiente' && !entregaAmbigua){
     actionsBottom.innerHTML = `<button class="btn btn-gold btn-block" id="dd-cerrar">${esMeDeben?'Marcar como cobrado':'Marcar como pagado'}</button>`;
   }
   document.getElementById('dd-aceptar').onclick = volverDesdeDetalleMovimiento;
@@ -524,6 +572,8 @@ function openDeudaDetalle(id, onChange){
   // apilaba uno nuevo encima, ambos tenían los mismos ids y los botones
   // (Cobrar, Eliminar, Editar) quedaban conectados al detalle oculto.
   if(editarBtn)editarBtn.onclick=()=>openDeudaEditModal(d.id,()=>{closeModal();onChange&&onChange();openDeudaDetalle(d.id,onChange);});
+  const asignarSplitBtn=document.getElementById('dd-asignar-split');
+  if(asignarSplitBtn)asignarSplitBtn.onclick=()=>{closeModal();openAsignarEntregaManual(d.id,envioDeuda.id,onChange);};
   const mensajeroBtn = document.getElementById('dd-mensajero-btn');
   if(mensajeroBtn) mensajeroBtn.onclick = ()=> enviarEntregaAMensajero(envioParaMensajero, ()=>{
     const fila=document.getElementById('dd-mensajero-row'),txt=document.getElementById('dd-mensajero');
@@ -535,6 +585,10 @@ function openDeudaDetalle(id, onChange){
     cerrarBtn.onclick = ()=>{
       if(!esMeDeben){
         const envioOrigen = d.origen==='envio' ? DB.envios.find(x=>x.id===d.origen_id) : null;
+        if(envioOrigen && deudaEnvioEntregaAmbigua(d,envioOrigen)){
+          alertDialog('Pago bloqueado','No se puede marcar esta deuda como pagada porque su entrega no está identificada. Use «Asignar entrega correcta» y vuelva a intentarlo.');
+          return;
+        }
         if(envioOrigen){
           // La ganancia de este envío ya se sumó al balance cuando se
           // registró (ver applyEnvioBalance, CASO 2). Marcar la deuda
@@ -596,6 +650,10 @@ function openDeudaDetalle(id, onChange){
     };
   }
   document.getElementById('dd-del').onclick = ()=>{
+    if(envioDeuda && deudaEnvioEntregaAmbigua(d,envioDeuda)){
+      alertDialog('Eliminación bloqueada','No se puede eliminar esta deuda antigua hasta identificar la entrega a la que pertenece. Use «Asignar entrega correcta» primero.');
+      return;
+    }
     closeModal();
     confirmDialog(`¿Eliminar este registro de ${escapeHtml(textoDivisasVisibles(d.persona))}?`, ()=> eliminarConDeshacer('Deuda eliminada', ()=>{
       if(d.tipo==='me_deben'){
@@ -707,7 +765,8 @@ function mensajeCobroParaMensajero(comprador,pendientes){
 }
 function enviarGrupoMeDebenAlMensajero(g,onNotificado){
   const nombre=normalizarTexto(g.comprador_nombre||'');
-  const pendientes=DB.deudas.filter(d=>d.tipo==='me_deben'&&d.estado==='pendiente'&&normalizarTexto(deudaCompradorNombre(d))===nombre);
+  const ids=new Set((g.items||[]).filter(d=>d.tipo==='me_deben'&&d.estado==='pendiente').map(d=>String(d.id)));
+  const pendientes=DB.deudas.filter(d=>d.tipo==='me_deben'&&d.estado==='pendiente'&&ids.has(String(d.id)));
   openSelectorEntrega('mensajeros',m=>{
     if(!m)return;
     const numero=limpiarNumeroWhatsApp(m.telefono);
@@ -768,6 +827,7 @@ function openDeudaGrupoDetalleGrupo(g,onChange,estado='pendiente'){
     <div class="modal-title">🤝 ${escapeHtml(nombreGrupoMeDeben(g))}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">
       <div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(c.nombre||g.comprador_nombre||'—')} ${escapeHtml(c.nombre_completo||'')}</span></div>
+      ${g.identidad_no_verificada?'<div class="hint" style="margin:8px 0;">⚠️ Identidad no verificada: este grupo se formó por coincidencia de nombre porque sus deudas no tienen comprador_id. Compruebe que todos los registros pertenecen a la misma persona antes de cobrar o avisar al mensajero.</div>':''}
       <div class="sumrow"><span class="k">Teléfono</span><span class="v">${escapeHtml(c.telefono||'—')}</span></div>
       <div class="sumrow"><span class="k">Dirección</span><span class="v">${escapeHtml(c.direccion||'—')}</span></div>
       <div class="sumrow"><span class="k">Monto total a cobrar</span><span class="v">${fmtMoney(g.monto)} ${escapeDivisa(g.divisa)}</span></div>

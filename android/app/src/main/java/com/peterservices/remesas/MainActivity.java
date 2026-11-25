@@ -15,6 +15,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.OpenableColumns;
 import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.util.Base64;
@@ -49,6 +50,7 @@ import androidx.webkit.WebViewAssetLoader;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -99,6 +101,9 @@ public class MainActivity extends Activity {
   private FrameLayout root;
   private ValueCallback<Uri[]> pendingFileCallback;
   private byte[] pendingSaveBytes;
+  private volatile Uri pendingExternalBackupUri;
+  private volatile boolean procesandoBackupExterno = false;
+  private volatile boolean paginaPrincipalLista = false;
 
   @Override
   protected void onCreate(Bundle savedInstanceState) {
@@ -165,6 +170,8 @@ public class MainActivity extends Activity {
       @Override
       public void onPageFinished(WebView view, String url) {
         view.evaluateJavascript(DOWNLOAD_PATCH, null);
+        paginaPrincipalLista = true;
+        procesarRespaldoExternoPendiente();
       }
     });
 
@@ -188,6 +195,7 @@ public class MainActivity extends Activity {
       }
     });
 
+    capturarIntentRespaldo(getIntent());
     if (savedInstanceState != null) {
       webView.restoreState(savedInstanceState);
     } else {
@@ -279,6 +287,78 @@ public class MainActivity extends Activity {
         }
       });
     }
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    setIntent(intent);
+    capturarIntentRespaldo(intent);
+  }
+
+  private void capturarIntentRespaldo(Intent intent) {
+    if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return;
+    Uri uri = intent.getData();
+    if (uri == null) return;
+    String nombre = nombreArchivoUri(uri);
+    String lower = nombre.toLowerCase(Locale.ROOT);
+    if (!lower.endsWith(".rmb") && !lower.endsWith(".json")) {
+      Toast.makeText(this, "El archivo seleccionado no parece un respaldo de Remesas", Toast.LENGTH_LONG).show();
+      return;
+    }
+    pendingExternalBackupUri = uri;
+    procesarRespaldoExternoPendiente();
+  }
+
+  private String nombreArchivoUri(Uri uri) {
+    String nombre = null;
+    try (Cursor c = getContentResolver().query(uri,
+        new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+      if (c != null && c.moveToFirst()) nombre = c.getString(0);
+    } catch (Exception ignored) {}
+    if (nombre == null || nombre.trim().isEmpty()) {
+      nombre = uri.getLastPathSegment();
+    }
+    return nombre == null ? "respaldo.rmb" : nombre;
+  }
+
+  private void procesarRespaldoExternoPendiente() {
+    final Uri uri = pendingExternalBackupUri;
+    if (uri == null || !paginaPrincipalLista || procesandoBackupExterno || webView == null) return;
+    pendingExternalBackupUri = null;
+    procesandoBackupExterno = true;
+    new Thread(() -> {
+      try {
+        byte[] bytes;
+        try (java.io.InputStream in = getContentResolver().openInputStream(uri);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+          if (in == null) throw new Exception("No se pudo abrir el archivo");
+          byte[] buffer = new byte[8192];
+          int leidos, total = 0;
+          final int maxBytes = 64 * 1024 * 1024;
+          while ((leidos = in.read(buffer)) != -1) {
+            total += leidos;
+            if (total > maxBytes) throw new Exception("El respaldo supera el límite de 64 MB");
+            out.write(buffer, 0, leidos);
+          }
+          bytes = out.toByteArray();
+        }
+        final String base64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
+        final String nombre = nombreArchivoUri(uri);
+        final String js = "if(typeof window.onBackupFileOpened==='function')window.onBackupFileOpened("
+            + JSONObject.quote(base64) + "," + JSONObject.quote(nombre) + ");"
+            + "else console.error('El importador de respaldos no está disponible');";
+        runOnUiThread(() -> {
+          procesandoBackupExterno = false;
+          webView.evaluateJavascript(js, null);
+        });
+      } catch (Exception e) {
+        runOnUiThread(() -> {
+          procesandoBackupExterno = false;
+          Toast.makeText(MainActivity.this, "No se pudo leer el respaldo: " + e.getMessage(), Toast.LENGTH_LONG).show();
+        });
+      }
+    }, "leer-respaldo-externo").start();
   }
 
   // Android 10+: Descargas/Remesas vía MediaStore (no necesita permisos).

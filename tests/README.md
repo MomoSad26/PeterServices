@@ -31,7 +31,8 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
   «Pagar a», incluidos los agrupados por comprador; las automáticas y cerradas
   no ofrecen Editar. También se comprueban cobro, eliminación y Deshacer.
 - Gastos y Ventas: efecto en el balance, eliminar y Deshacer.
-- Respaldos: exportar cifrado e importar en otra instalación.
+- Respaldos: exportar cifrado, fusionar dos veces, abrir externamente solo en modo Fusionar y validar esquemas históricos/IDs duplicados.
+- Restauración destructiva: exige la palabra exacta `REEMPLAZAR`, verifica una copia RMBS previa mediante un puente Android simulado y comprueba que los registros locales posteriores desaparecen. El reemplazo real en navegador queda deshabilitado; la comprobación de guardado en Descargas requiere APK.
 - Panel (recordatorio de deudas viejas), aviso de código de país y
   «Buscar actualizaciones».
 

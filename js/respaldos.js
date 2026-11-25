@@ -285,7 +285,7 @@ function renderRespaldos(content){
     </div>
     <div class="card">
       <div style="font-weight:700;margin-bottom:6px;">Importar desde archivo</div>
-      <div class="subtle" style="margin-bottom:14px;">Fusionar conserva la información local y añade registros que no reconoce como equivalentes. Reemplazar restaura el contenido del archivo y elimina las operaciones posteriores; antes guarda una copia cifrada del estado actual en Descargas/Remesas.</div>
+      <div class="subtle" style="margin-bottom:14px;"><strong>Fusionar:</strong> conserva lo actual y añade registros no equivalentes; puede recuperar registros borrados después de hacer el respaldo, pero no revierte ediciones posteriores. <strong>Reemplazar:</strong> restaura la base de negocio al estado del archivo y borra lo posterior que no esté allí; antes guarda una copia cifrada en Descargas/Remesas. Las preferencias del teléfono y la contraseña local de respaldos permanecen sin cambios.</div>
       <!-- Sin accept: Android puede clasificar .rmb como application/octet-stream. -->
       <input type="file" id="rp-file" style="display:none;">
       <button class="btn btn-outline btn-block" id="rp-import">⬆️ Seleccionar respaldo</button>

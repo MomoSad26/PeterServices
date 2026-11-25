@@ -37,12 +37,17 @@ jobs:
           gradle assembleRelease --stacktrace
           cp app/build/outputs/apk/release/app-release.apk Remesas.apk
 
-      - name: Upload APK (copia temporal; no bloquea la publicación)
-        continue-on-error: true
+      - name: Verificar APK generada
+        run: |
+          test -s Remesas.apk
+          ls -lh Remesas.apk
+
+      - name: Subir APK como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: Remesas-apk
           path: android/Remesas.apk
+          if-no-files-found: error
           retention-days: 7
 
       # Solo desde main: publica la APK con un enlace fijo
@@ -53,8 +58,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="v1.0.$((100 + ${{ github.run_number }}))"
-          gh release create "$VERSION" Remesas.apk \
-            --target "${{ github.sha }}" \
-            --title "Remesas $VERSION" \
-            --notes "APK generada automáticamente desde ${{ github.sha }}. Instálala encima de la anterior; los datos se conservan." \
+          gh release create "$VERSION" Remesas.apk \\
+            --target "${{ github.sha }}" \\
+            --title "Remesas $VERSION" \\
+            --notes "APK generada automáticamente desde ${{ github.sha }}. Instálala encima de la anterior; los datos se conservan." \\
             --latest

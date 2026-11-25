@@ -191,7 +191,7 @@ function pruebasEstaticas(){
     check(await saldo(D1)===a1-8200, `al marcar pagado se resta la entrega de ${D1}`);
     check(await visible('#wa-no'), 'tras pagar se ofrece avisar al cliente');
     await clic('#wa-si', 300);
-    check(mensajeDe(await ultimoEnlace())===`Hola Carlos Prueba,\nSu envío de 100 USD fue entregado.\nCantidad: 8,200 ${D1}\nRecibe: Dami\nFecha ${fecha}\nMuchas gracias por confiar en nosotros.`,
+    check(mensajeDe(await ultimoEnlace())===`Hola Carlos Prueba,\nSu envío de 100 USD fue entregado.\nCantidad: 8,200 ${D1}\nRecibe: Damicela Prueba\nFecha ${fecha}\nMuchas gracias por confiar en nosotros.`,
       'el mensaje al cliente incluye «Recibe:» con el destinatario: '+JSON.stringify(mensajeDe(await ultimoEnlace())));
 
     seccion('5b. Envío con dos destinatarios y ganancia adicional');

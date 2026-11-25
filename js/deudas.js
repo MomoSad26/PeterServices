@@ -736,10 +736,16 @@ function destinatarioWhatsAppEnvio(envio){
 }
 function mensajeWhatsAppEnvioEntregado(dest,envio,fechaEntrega){
   const splits=envio.split_id!=null
-    ? [{cantidad:envio.cantidad_pagada,divisa:envio.divisa_entrega,destinatario_nombre:envio.destinatario_nombre}]
+    ? [{cantidad:envio.cantidad_pagada,divisa:envio.divisa_entrega,destinatario_id:envio.destinatario_id,destinatario_nombre:envio.destinatario_nombre}]
     : obtenerEntregasEnvio(envio);
   // «Recibe:» nombra al destinatario de cada entrega (si la entrega tiene uno).
-  const recibe=x=>x&&x.destinatario_nombre?`\nRecibe: ${x.destinatario_nombre}`:'';
+  // Se usa el nombre completo de la ficha del destinatario; si no lo tiene, el nombre guardado en la entrega.
+  const recibe=x=>{
+    if(!x)return '';
+    const ficha=x.destinatario_id!=null?(DB.destinatarios||[]).find(d=>d.id===x.destinatario_id):null;
+    const nombre=String(ficha?.nombre_completo||'').trim()||x.destinatario_nombre;
+    return nombre?`\nRecibe: ${nombre}`:'';
+  };
   const datos=splits.length>1
     ? splits.map((x,i)=>`Entrega ${i+1}: ${fmtMoney(x.cantidad)} ${nombreDivisaVisible(x.divisa)}${recibe(x)}`).join('\n')+`\nFecha ${fechaDDMMAAAA(fechaEntrega)}\n`
     : `Cantidad: ${fmtMoney(splits[0]?.cantidad??envio.cantidad_pagada)} ${nombreDivisaVisible(splits[0]?.divisa||envio.divisa_entrega)}${recibe(splits[0])}\nFecha ${fechaDDMMAAAA(fechaEntrega)}\n`;

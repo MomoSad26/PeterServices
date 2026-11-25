@@ -31,7 +31,7 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
   «Pagar a», incluidos los agrupados por comprador; las automáticas y cerradas
   no ofrecen Editar. También se comprueban cobro, eliminación y Deshacer.
 - Gastos y Ventas: efecto en el balance, eliminar y Deshacer.
-- Respaldos: exportar cifrado, fusionar dos veces, abrir externamente solo en modo Fusionar y validar esquemas históricos/IDs duplicados.
+- Respaldos: exportar cifrado, fusionar dos veces, abrir externamente solo en modo Fusionar y validar esquemas históricos/IDs duplicados. En una instalación vacía se comparan los saldos de snapshot y se comprueba que compradores homónimos mantienen IDs separados; la segunda fusión no debe duplicar ninguna tabla ni modificar saldos.
 - Restauración destructiva: exige la palabra exacta `REEMPLAZAR`, verifica una copia RMBS previa mediante un puente Android simulado y comprueba que los registros locales posteriores desaparecen. El reemplazo real en navegador queda deshabilitado; la comprobación de guardado en Descargas requiere APK.
 - Panel (recordatorio de deudas viejas), aviso de código de país y
   «Buscar actualizaciones».
@@ -51,4 +51,5 @@ deudas, agrega su comprobación en `run.js`.
 - El ajuste manual de saldo genera una entrada o salida In/Out por la diferencia y modifica el balance filtrado por ese importe.
 - Respaldos ofrecen Fusionar y Reemplazar todo; el reemplazo pide escribir `REEMPLAZAR`. La contraseña requiere aceptación expresa de la advertencia de pérdida.
 - El callback web de apertura externa presenta Confirmar importación (Cancelar/Aceptar); cancelar no debe cambiar DB y aceptar debe usar Fusionar.
+- El envío de un grupo al mensajero incluye todas las divisas pendientes del mismo comprador_id y tipo; los grupos legacy sin ID solo incluyen sus propios registros y requieren confirmación.
 - Las pruebas de Playwright no pueden verificar por sí solas el selector Android «Abrir con», el flujo real ACTION_VIEW, los permisos del URI ni la instalación APK. Esos pasos deben probarse en un teléfono Android.

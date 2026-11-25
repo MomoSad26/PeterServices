@@ -712,12 +712,12 @@ function pruebasEstaticas(){
       'abrir un .rmb desde fuera presenta confirmación con Cancelar y Aceptar');
     const antesCancelar=await cuenta(otra.p);
     await O.clic('#rp-external-cancel',250);
-    check(await cuenta(otra.p)===antesCancelar,'Cancelar la apertura externa no modifica la base de datos');
+    check(JSON.stringify(await cuenta(otra.p))===JSON.stringify(antesCancelar),'Cancelar la apertura externa no modifica la base de datos');
     await otra.p.evaluate(([b64,n])=>window.onBackupFileOpened(b64,n),[bytes.toString('base64'),'prueba.rmb']);
     await O.clic('#rp-external-accept',250);
     await otra.p.waitForTimeout(1500);
     await otra.p.evaluate(()=>closeModal()); await otra.p.waitForTimeout(250);
-    check(await cuenta(otra.p)===await cuenta(p),'Aceptar la apertura externa fusiona el respaldo');
+    check(JSON.stringify(await cuenta(otra.p))===JSON.stringify(await cuenta(p)),'Aceptar la apertura externa fusiona el respaldo');
     await otra.p.evaluate(async()=>{
       DB.clientes.push({id:nextId('clientes'),nombre:'SOLO LOCAL PRUEBA',pais:'Prueba',telefono:'',notas:'',fecha_registro:Date.now(),activo:1});
       await save();
@@ -764,7 +764,7 @@ function pruebasEstaticas(){
       copiaPrevia.nombre.startsWith('antes-de-reemplazar_'),
       'antes de reemplazar se guarda un RMB cifrado que todavía contiene el registro local que luego será sustituido');
     check(!(await otra.p.evaluate(()=>DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA'))) &&
-      await cuenta(otra.p)===await cuenta(p),
+      JSON.stringify(await cuenta(otra.p))===JSON.stringify(await cuenta(p)),
       'Reemplazar todo restaura el respaldo y elimina registros locales ausentes del archivo');
     check(await otra.p.evaluate(()=>localStorage.getItem(PWD_RESPALDO_KEY)==='clave-local-de-prueba'),
       'Reemplazar todo conserva la contraseña local del dispositivo, porque no forma parte de la base de negocio');

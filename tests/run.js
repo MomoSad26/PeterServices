@@ -729,7 +729,7 @@ function pruebasEstaticas(){
       'la confirmación distingue mayúsculas y no acepta una palabra aproximada');
     await O.escribir('#rp-replace-word','REEMPLAZAR');
     await O.clic('#rp-replace-confirm',250);
-    await otra.p.waitForTimeout(700);
+    await otra.p.waitForSelector('#ad-ok',{timeout:10000});
     check(await otra.p.evaluate(()=>DB.clientes.some(c=>c.nombre==='SOLO LOCAL PRUEBA')),
       'si Android no confirma el guardado de la copia previa, los datos actuales permanecen intactos');
     await otra.p.evaluate(()=>{window.__fallarCopiaPrevia=false;closeModal();});
@@ -739,7 +739,7 @@ function pruebasEstaticas(){
     await otra.p.waitForTimeout(600);
     await O.escribir('#rp-replace-word','REEMPLAZAR');
     await O.clic('#rp-replace-confirm',250);
-    await otra.p.waitForTimeout(1800);
+    await otra.p.waitForSelector('#ad-ok',{timeout:10000});
     const copiaPrevia=await otra.p.evaluate(()=>window.__copiasPreviasReemplazo[window.__copiasPreviasReemplazo.length-1]||null);
     check(!!copiaPrevia && copiaPrevia.valido && copiaPrevia.localAntes &&
       copiaPrevia.nombre.startsWith('antes-de-reemplazar_'),

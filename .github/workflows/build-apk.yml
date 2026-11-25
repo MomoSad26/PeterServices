@@ -58,8 +58,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="v1.0.$((100 + ${{ github.run_number }}))"
-          gh release create "$VERSION" Remesas.apk \\
-            --target "${{ github.sha }}" \\
-            --title "Remesas $VERSION" \\
-            --notes "APK generada automáticamente desde ${{ github.sha }}. Instálala encima de la anterior; los datos se conservan." \\
-            --latest
+          gh release create "$VERSION" Remesas.apk --target "${{ github.sha }}" --title "Remesas $VERSION" --notes "APK generada automáticamente desde ${{ github.sha }}. Instálala encima de la anterior; los datos se conservan." --latest

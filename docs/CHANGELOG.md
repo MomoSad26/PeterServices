@@ -1,3 +1,10 @@
+## 2026-11-25 — Restauración segura del estado del respaldo (rama de pruebas)
+- Se completó el flujo de «Reemplazar todo»: validación previa de las tablas base, tablas opcionales, IDs únicos y estructuras anidadas; confirmación escrita exacta; bloqueo ante guardados pendientes; copia RMB cifrada obligatoria antes de cambiar la base y persistencia esperada antes de informar éxito.
+- La copia previa se guarda en `Descargas/Remesas/antes-de-reemplazar_<fecha>.rmb`. El guardado nativo Android valida nombre/tamaño y publica el archivo mediante MediaStore solo cuando terminó de escribirse; si falla, se cancela el reemplazo. En navegador el botón queda deshabilitado porque no se puede verificar una copia previa automática.
+- «Fusionar respaldo» explica que conserva los datos actuales, puede recuperar registros borrados después del respaldo, no revierte ediciones posteriores y omite registros equivalentes (con posible relleno de campos vacíos en fichas).
+- Se hizo awaitable el guardado de IndexedDB/localStorage para que la restauración espere la persistencia y pueda informar errores; se mantiene el rollback en caso de fallo. La caché PWA queda en `remesas-v42`.
+- Pruebas ampliadas para validación de esquema, IDs duplicados, tablas anidadas, confirmación exacta y copia previa cifrada simulada. No se ejecutó Playwright, Gradle ni APK física.
+
 ## 2026-11-25 — Seguridad de deudas legacy, restauración explícita y apertura externa de respaldos (rama de pruebas)
 - Para grupos legacy de «Me deben» sin `comprador_id`, no se copian teléfono ni dirección desde la primera ficha con el mismo nombre. Los contactos provienen del snapshot de la deuda o de la ficha vinculada por ID; además se solicita confirmación antes de notificar un grupo no verificado.
 

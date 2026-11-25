@@ -89,7 +89,6 @@ function obtenerGruposMeDebenEstado(estado){
     }
     const g=grupos.get(clave);g.items.push(d);g.monto=round2(g.monto+Number(d.monto||0));
     const fecha=Number(d.fecha||d.creado_en||0);g.fecha_primera=Math.min(g.fecha_primera||fecha,fecha);g.fecha_ultima=Math.max(g.fecha_ultima||fecha,fecha);
-    const datos=deudaCompradorDatos(d);
     if(datos.nombre_completo||datos.telefono||datos.direccion) g.comprador={...g.comprador,...Object.fromEntries(Object.entries(datos).filter(([k,v])=>v))};
   });
   return [...grupos.values()].map(g=>{

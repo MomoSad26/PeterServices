@@ -541,7 +541,10 @@ function pruebasEstaticas(){
     await clicFila('#deudas-list','Viaje Prueba');
     await clic('#ddg-mensajero',300); await clic(`#sel-ent-list [data-pick="${viaje.tito}"]`,400);
     check(await p.evaluate(ids=>ids.every(id=>DB.deudas.find(d=>d.id===id).mensajero_notificado_id!=null),viaje.ids),
-      'el aviso al mensajero marca todas las divisas pendientes del comprador');
+      'el aviso al mensajero marca todas las divisas pendientes del comprador verificado');
+    check((await mensajeDe(await ultimoEnlace())).includes(`💰 120 ${D1}`) &&
+      (await mensajeDe(await ultimoEnlace())).includes(`💰 7 ${D2}`),
+      'el mensaje al mensajero consolida los importes pendientes de todas las divisas del comprador');
     await p.evaluate(()=>closeModal()); await espera(350);
     let vj1=await saldo(D1), vj2=await saldo(D2);
     // Cobro del grupo en D1 (dos deudas): +120 y −50 de tarifa, una sola vez.
@@ -679,14 +682,30 @@ function pruebasEstaticas(){
     await ayudantes(otra.p).ir('#/respaldos');
     await otra.p.setInputFiles('#rp-file', rmb);
     await otra.p.waitForTimeout(2000);
-    const cuenta = (pg)=>pg.evaluate(()=>['clientes','envios','deudas','gastos','ventas','destinatarios','mensajeros'].map(k=>DB[k].length).join(','));
-    check(await cuenta(otra.p)===await cuenta(p), 'la otra instalación recibe los mismos registros: ' + await cuenta(otra.p));
-    const saldos = (pg)=>pg.evaluate(()=>DB.divisas.map(d=>d.saldo).join(','));
-    check(await saldos(otra.p)===await saldos(p), 'y los mismos saldos en todas las divisas');
+    const tablasRespaldo=['divisas','paises','monedas','clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas','destinatarios','mensajeros','compradores','transferencias'];
+    const cuenta = (pg)=>pg.evaluate(tablas=>Object.fromEntries(tablas.map(k=>[k,Array.isArray(DB[k])?DB[k].length:0])),tablasRespaldo);
+    const cuentaOrigen=await cuenta(p),cuentaDestino=await cuenta(otra.p);
+    check(JSON.stringify(cuentaDestino)===JSON.stringify(cuentaOrigen),
+      'la otra instalación recibe la misma cantidad de registros en todas las tablas: '+JSON.stringify({origen:cuentaOrigen,destino:cuentaDestino}));
+    const saldos = (pg)=>pg.evaluate(()=>Object.fromEntries(DB.divisas.map(d=>[d.nombre,Number(d.saldo||0)])));
+    const saldosOrigen=await saldos(p),saldosDestino=await saldos(otra.p);
+    check(JSON.stringify(saldosDestino)===JSON.stringify(saldosOrigen),
+      'la instalación vacía adopta los saldos exactos del respaldo: '+JSON.stringify({origen:saldosOrigen,destino:saldosDestino}));
+    const identidadRespaldo=await otra.p.evaluate(()=>{
+      const compradores=DB.compradores.filter(c=>c.nombre==='José Pérez');
+      const deudas=DB.deudas.filter(d=>d.persona==='José Pérez'&&d.comprador_id!=null);
+      return {compradores:compradores.length,idsComprador:new Set(deudas.map(d=>String(d.comprador_id))).size};
+    });
+    check(identidadRespaldo.compradores===2&&identidadRespaldo.idsComprador===2,
+      'la importación conserva dos compradores homónimos como identidades separadas y sus deudas enlazadas');
     await otra.p.evaluate(()=>closeModal()); await otra.p.waitForTimeout(300);
     await otra.p.setInputFiles('#rp-file', rmb);
     await otra.p.waitForTimeout(2000);
-    check(await cuenta(otra.p)===await cuenta(p) && await saldos(otra.p)===await saldos(p), 'fusionar el mismo respaldo otra vez no duplica nada');
+    const cuentaTrasSegundaFusion=await cuenta(otra.p),saldosTrasSegundaFusion=await saldos(otra.p);
+    check(JSON.stringify(cuentaTrasSegundaFusion)===JSON.stringify(cuentaOrigen),
+      'fusionar el mismo respaldo otra vez no duplica ningún tipo de registro');
+    check(JSON.stringify(saldosTrasSegundaFusion)===JSON.stringify(saldosOrigen),
+      'repetir la fusión no modifica los saldos que ya fueron importados');
     await otra.p.evaluate(([b64,n])=>window.onBackupFileOpened(b64,n),[bytes.toString('base64'),'prueba.rmb']);
     const O=ayudantes(otra.p);
     check(await O.visible('#rp-external-cancel') && await O.visible('#rp-external-accept'),

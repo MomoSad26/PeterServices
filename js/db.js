@@ -99,7 +99,8 @@ function asegurarNombreVisibleDivisas(opciones={}){
       changed=true;
     }
   });
-  if(changed) save();
+  if(changed && guardar) save();
+  return changed;
 }
 
 function mergeConDefaults(parsed){

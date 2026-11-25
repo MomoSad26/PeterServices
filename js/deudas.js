@@ -49,18 +49,19 @@ function eliminarDeudaAutomaticaSiPendiente(origen, origen_id){
 
 function deudaCompradorNombre(d){
   if(!d)return '';
-  const actual=d.comprador_id!=null
-    ? compradorPorId(d.comprador_id)
-    : (DB.compradores||[]).find(c=>normalizarTexto(c.nombre)===normalizarTexto(d.comprador_nombre||d.persona||''));
-  return d.comprador_nombre || actual?.nombre || '';
+  if(d.comprador_nombre)return d.comprador_nombre;
+  if(d.comprador_id!=null)return compradorPorId(d.comprador_id)?.nombre||'';
+  // En datos legacy sin comprador_id solo se usa el nombre como llave de
+  // compatibilidad. No se toma teléfono/dirección de una ficha elegida por
+  // coincidencia de nombre: podría pertenecer a otra persona homónima.
+  const persona=String(d.persona||'').trim();
+  return (DB.compradores||[]).some(c=>normalizarTexto(c.nombre)===normalizarTexto(persona))?persona:'';
 }
 function deudaCompradorDatos(d){
-  const actual=d?.comprador_id!=null
-    ? compradorPorId(d.comprador_id)
-    : (DB.compradores||[]).find(c=>normalizarTexto(c.nombre)===normalizarTexto(d?.comprador_nombre||d?.persona||''));
+  const actual=d?.comprador_id!=null?compradorPorId(d.comprador_id):null;
   return {
     id:d?.comprador_id??null,
-    nombre:d?.comprador_nombre || actual?.nombre || '',
+    nombre:d?.comprador_nombre || actual?.nombre || deudaCompradorNombre(d),
     nombre_completo:d?.comprador_nombre_completo || actual?.nombre_completo || '',
     telefono:d?.comprador_telefono || actual?.telefono || '',
     direccion:d?.comprador_direccion || actual?.direccion || ''
@@ -767,7 +768,7 @@ function enviarGrupoMeDebenAlMensajero(g,onNotificado){
   const nombre=normalizarTexto(g.comprador_nombre||'');
   const ids=new Set((g.items||[]).filter(d=>d.tipo==='me_deben'&&d.estado==='pendiente').map(d=>String(d.id)));
   const pendientes=DB.deudas.filter(d=>d.tipo==='me_deben'&&d.estado==='pendiente'&&ids.has(String(d.id)));
-  openSelectorEntrega('mensajeros',m=>{
+  const seleccionarMensajero=()=>openSelectorEntrega('mensajeros',m=>{
     if(!m)return;
     const numero=limpiarNumeroWhatsApp(m.telefono);
     if(!numero){alertDialog('Mensajero sin teléfono','Este mensajero no tiene teléfono configurado. Edítalo para poder notificarlo por WhatsApp.');return;}
@@ -780,6 +781,11 @@ function enviarGrupoMeDebenAlMensajero(g,onNotificado){
     onNotificado&&onNotificado();
   });
 }
+  if(g.identidad_no_verificada){
+    confirmDialog('Identidad no verificada',
+      'Este grupo se formó por coincidencia de nombre porque sus deudas no tienen comprador_id. Compruebe que todos los registros pertenecen a la misma persona antes de enviar el cobro al mensajero.',
+      seleccionarMensajero,{okLabel:'Continuar',cancelLabel:'Cancelar',danger:false});
+  }else seleccionarMensajero();
 function eliminarGrupoMeDeben(g,onChange){
   eliminarConDeshacer('Deuda consolidada eliminada',()=>{
     const idsGrupo=new Set(g.items.map(d=>d.id));

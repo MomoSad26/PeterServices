@@ -703,7 +703,7 @@ function pruebasEstaticas(){
       window.AndroidBridge={
         saveAutoBackup:(nombre,base64)=>{
           const bytes=atob(base64);
-          const valido=/^antes-de-reemplazar_[A-Za-z0-9_]+\\.rmb$/.test(nombre) && bytes.slice(0,4)==='RMBS' && bytes.length>33;
+          const valido=/^antes-de-reemplazar_[A-Za-z0-9_]+\.rmb$/.test(nombre) && bytes.slice(0,4)==='RMBS' && bytes.length>33;
           window.__copiasPreviasReemplazo.push({nombre,longitud:bytes.length,marca:bytes.slice(0,4),valido});
           return valido?'ok':'error:respaldo_invalido';
         }

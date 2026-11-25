@@ -3,34 +3,69 @@
  * Hay dos modos explícitos: fusión y reemplazo total. Los respaldos antiguos
  * siguen siendo compatibles mediante mergeConDefaults().
  * ---------------------------------------------------------------------- */
-function hayDatosQueRespaldar(){
-  return ['clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas',
-    'destinatarios','mensajeros','compradores','transferencias'].some(k=>(DB[k]||[]).length>0);
-}
 function validarRespaldoImportable(incoming){
-  if(!incoming||typeof incoming!=='object'||Array.isArray(incoming))throw new Error('Contenido inválido');
-  const tablas=['divisas','clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas',
-    'destinatarios','mensajeros','compradores','transferencias'];
-  if(!tablas.some(k=>Array.isArray(incoming[k])))throw new Error('El archivo no contiene tablas de Remesas');
-  if(incoming.divisas!==undefined&&!Array.isArray(incoming.divisas))throw new Error('La tabla de divisas no es válida');
+  const esObjeto = v => !!v && typeof v==='object' && !Array.isArray(v);
+  if(!esObjeto(incoming)) throw new Error('El contenido del respaldo no es un objeto válido.');
+
+  // Estas tablas existían en el esquema base. Las tablas añadidas después
+  // siguen siendo opcionales para admitir respaldos históricos.
+  const obligatorias = ['divisas','clientes','trabajadores','envios','ventas','compras','gastos','in_out','deudas'];
+  const opcionales = ['paises','monedas','destinatarios','mensajeros','compradores','transferencias'];
+  const tablas = [...obligatorias,...opcionales];
+  for(const nombre of obligatorias){
+    if(!Array.isArray(incoming[nombre])) throw new Error('Falta la tabla obligatoria "'+nombre+'" o no tiene un formato válido.');
+  }
+  for(const nombre of tablas){
+    if(incoming[nombre]!==undefined && !Array.isArray(incoming[nombre])){
+      throw new Error('La tabla "'+nombre+'" no tiene un formato válido.');
+    }
+    if(!Array.isArray(incoming[nombre])) continue;
+    const ids = new Set();
+    incoming[nombre].forEach((registro,i)=>{
+      if(!esObjeto(registro)) throw new Error('Registro inválido en "'+nombre+'" (posición '+(i+1)+').');
+      if(registro.id!==undefined && registro.id!==null){
+        const id = Number(registro.id);
+        if(!Number.isSafeInteger(id) || id<1) throw new Error('Hay un identificador inválido en "'+nombre+'".');
+        const clave = String(id);
+        if(ids.has(clave)) throw new Error('Hay identificadores duplicados en "'+nombre+'".');
+        ids.add(clave);
+      }
+      if(nombre==='divisas' && (typeof registro.nombre!=='string' || !registro.nombre.trim())){
+        throw new Error('Una divisa del respaldo no tiene nombre interno válido.');
+      }
+      if(nombre==='envios'){
+        if(registro.entregas!==undefined && !Array.isArray(registro.entregas)) throw new Error('Las entregas de un envío no tienen formato válido.');
+        if(registro.ganancias_adicionales!==undefined && !Array.isArray(registro.ganancias_adicionales)) throw new Error('Las ganancias adicionales de un envío no tienen formato válido.');
+      }
+    });
+  }
+  if(incoming.seq!==undefined && !esObjeto(incoming.seq)) throw new Error('Los contadores de identificadores no tienen formato válido.');
+  if(incoming.meta!==undefined && !esObjeto(incoming.meta)) throw new Error('Los metadatos del respaldo no tienen formato válido.');
   return true;
 }
-function reemplazarImport(incoming){
+async function reemplazarImport(incoming){
   validarRespaldoImportable(incoming);
+  if(typeof escriturasPendientes==='number' && escriturasPendientes>0){
+    throw new Error('Hay un guardado pendiente. Espere a que termine y vuelva a iniciar el reemplazo.');
+  }
   const anterior=DB;
   try{
     const copia=JSON.parse(JSON.stringify(incoming));
     DB=mergeConDefaults(copia);
-    asegurarNombreVisibleDivisas();
-    normalizarNombresDeudasAutomaticas();
-    save();
+    // Normaliza compatibilidad histórica sin provocar escrituras intermedias.
+    asegurarNombreVisibleDivisas({guardar:false});
+    normalizarNombresDeudasAutomaticas({guardar:false});
+    await save();
     return {reemplazados:Object.values(DB).filter(Array.isArray).reduce((n,a)=>n+a.length,0)};
   }catch(err){
     DB=anterior;
+    try{ await save(); }
+    catch(rollbackError){ console.error('No se pudo persistir la restauración anterior',rollbackError); }
     throw err;
   }
 }
 function mergeImport(incoming){
+  validarRespaldoImportable(incoming);
   const resumen={insertados:0,actualizados:0,omitidos:0};
   const tablas=['divisas','paises','monedas','clientes','trabajadores','destinatarios','mensajeros','compradores','envios','ventas','compras','gastos','in_out','transferencias','deudas'];
   const mapas={};tablas.forEach(k=>mapas[k]=new Map());

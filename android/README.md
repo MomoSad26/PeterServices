@@ -1,5 +1,7 @@
 # Remesas — APK para Android
 
+Última actualización: 2026-11-26
+
 La APK contiene la aplicación web del repositorio dentro de un Android WebView. La raíz del repositorio es la fuente de los archivos web; `android/sync-web.sh` los copia a los assets de Android antes de compilar.
 
 El uso principal del negocio es local. La app necesita conexión para consultar GitHub Releases y comprobar si existe una APK nueva.
@@ -11,6 +13,12 @@ En la APK, los campos `input[type="tel"]` incorporan un botón 👤. Al pulsarlo
 Con el permiso concedido, Android consulta `ContactsContract.CommonDataKinds.Phone.CONTENT_URI` y muestra una lista nativa con búsqueda por nombre o número. Cada fila representa un número, de modo que los contactos con varios teléfonos permiten elegir cualquiera. Solo se leen los nombres y números telefónicos necesarios para seleccionar; no se consultan correos ni direcciones, no se sube la agenda y no se guarda una copia local.
 
 El número elegido se devuelve al campo que abrió el selector y se normaliza al recibirlo: se conservan solo dígitos, se antepone `53` cuando quedan exactamente ocho y siempre se agrega `+`. Los campos escritos manualmente no se modifican. La PWA/navegador no muestra el botón porque no dispone del puente nativo.
+
+## Restauración y apertura de respaldos
+
+En **Ajustes → Respaldos**, **Fusionar** conserva los registros locales e incorpora los que no sean equivalentes; puede recuperar registros borrados después de crear el archivo, pero no revierte ediciones posteriores. **Reemplazar todo** es destructivo: valida el respaldo completo antes de modificar la base, requiere escribir exactamente `REEMPLAZAR` y guardar primero una copia RMB cifrada del estado actual en `Descargas/Remesas`. Android debe confirmar que terminó de guardar esa copia; si falla, no se modifica la base. La modalidad de reemplazo queda deshabilitada en navegador/PWA cuando no se puede verificar un destino nativo.
+
+Al abrir un archivo `.rmb` desde Descargas o un gestor de archivos, Android recibe el URI local mediante `ACTION_VIEW`. **Cancelar** no cambia ningún dato y **Aceptar** continúa por **Fusionar**; la apertura externa nunca ejecuta un reemplazo automático. El puente limita la lectura del archivo a 64 MB.
 
 ## Cómo actualizar la app
 

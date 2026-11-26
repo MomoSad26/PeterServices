@@ -1,6 +1,6 @@
 # Arquitectura real de PeterServices — Remesas
 
-Última revisión del código: 2026-11-10
+Última revisión del código: 2026-11-26
 
 Este documento representa la estructura y las relaciones observables en la rama principal del repositorio. Se basa en los puntos de entrada, rutas, llamadas entre funciones, almacenamiento y puentes de plataforma existentes. No pretende convertir cada lectura de una variable global en una flecha: los scripts clásicos comparten el ámbito global y acceden directamente al objeto DB.
 
@@ -40,7 +40,7 @@ flowchart TD
     balanceCore["Cálculo y actualización de saldos<br/>js/balance-base.js"]
     reorder["Extensión de orden del Balance<br/>js/balance-reorder.js"]
     archive["Archivar / ver / restaurar registros<br/>js/archivo.js"]
-    importer["Fusión de respaldos<br/>js/importacion.js"]
+    importer["Fusión / reemplazo validado<br/>js/importacion.js"]
     excel["Reporte ejecutivo Excel<br/>js/xlsx.js"]
   end
 
@@ -76,7 +76,7 @@ flowchart TD
   operations -->|"puede crear deuda asociada a venta"| debts
   debts -->|"elige mensajero para notificar cobros"| deliveries
   backups -->|"archivar / ver archivados"| archive
-  backups -->|"importar y fusionar datos"| importer
+  backups -->|"importar: Fusionar o Reemplazar todo"| importer
   backups -->|"exportar reporte ejecutivo"| excel
   reorder -->|"envuelve y amplía renderBalance"| balance
   contacts -.->|"añade selector a teléfonos en APK"| clients
@@ -235,7 +235,7 @@ flowchart TD
   bridge -->|"abre selector y guarda"| nativeFiles
 
   links -->|"openExternal()"| bridge
-  bridge -->|"ACTION_VIEW"| whatsapp
+  bridge -->|"ACTION_VIEW .rmb"| importer
 
   bootstrap -->|"getVersionCode() + fetch()"| releaseApi
   releaseApi -->|"informa última versión"| bootstrap
@@ -274,7 +274,8 @@ flowchart TD
 - **APK:** el workflow, activado solo por workflow_dispatch, ejecuta android/sync-web.sh para copiar los archivos de la web raíz a los assets de Android; después Gradle construye la APK y el propio workflow la publica en GitHub Releases. MainActivity.java carga los assets con WebViewAssetLoader. AndroidManifest.xml declara los permisos necesarios y la Activity exportada.
 - **Puente Android:** AndroidBridge expone, entre otros, setThemeColor(), getVersionCode(), openExternal(), pickContact(), saveAutoBackup() y saveFile(). Los módulos web usan esos métodos cuando están disponibles; en varios flujos existe alternativa de navegador.
 - **Agenda:** contactos.js registra el campo telefónico activo y solicita pickContact(). MainActivity.java gestiona READ_CONTACTS, consulta la agenda local y devuelve el número elegido a la página. No se copia la agenda a la base de datos ni se transmite a un servidor.
-- **Archivos:** respaldos.js solicita respaldos automáticos o manuales. En Android, MainActivity escribe el respaldo automático en Descargas/Remesas y recibe los archivos descargados/seleccionados mediante el puente y el selector del sistema.
+- **Archivos y restauración:** respaldos.js genera respaldos cifrados manuales/automáticos. importacion.js valida el contenido y ofrece Fusionar o Reemplazar todo. Fusionar conserva los datos locales; Reemplazar exige confirmación literal, validación completa y una copia RMB cifrada previa en Descargas/Remesas cuya escritura debe confirmar Android. La PWA no habilita el reemplazo si no puede verificar esa copia.
+- **Apertura externa de .rmb:** MainActivity.java recibe ACTION_VIEW, lee el URI local (máximo 64 MB) y pasa los bytes al importador web. La app pide confirmación; Aceptar continúa por Fusionar y Cancelar no modifica la base. Nunca se inicia Reemplazar todo desde esta ruta.
 - **Actualización Android:** router.js obtiene la versión instalada mediante getVersionCode() y consulta GitHub Releases API desde JavaScript. MainActivity.java aporta el puente y abre enlaces externos, pero no consulta GitHub directamente.
 - **WhatsApp:** deudas.js y entregas.js preparan enlaces wa.me y los abren mediante AndroidBridge.openExternal() en APK o window.open() en navegador. La aplicación prepara el mensaje; la persona confirma el envío en la app externa.
 
@@ -291,7 +292,7 @@ flowchart TD
 | js/balance-base.js | Funciones contables compartidas: cálculo/ajuste de saldos y efectos de operaciones. |
 | js/balance.js + js/balance-reorder.js | Vista de Balance, historial de movimientos por divisa y extensión para ordenar sus divisas. |
 | js/archivo.js | Archivado no destructivo y restauración visual; sus diálogos se abren desde Respaldos. |
-| js/importacion.js | Función de fusión de respaldos, remapeo de identificadores y aplicación de efectos de balance de registros importados. |
+| js/importacion.js | Validación de respaldos, fusión no destructiva, reemplazo total con salvaguardas, remapeo de identificadores y efectos de balance de registros importados. |
 | js/xlsx.js | Generación del reporte ejecutivo Excel, accesible desde Respaldos. |
 | sw.js | Caché y estrategia offline de la PWA; no es la base de datos del negocio. |
 | MainActivity.java | Activity Android que aloja el WebView y proporciona el puente nativo; no contiene la lógica de negocio web. |

@@ -204,6 +204,7 @@ flowchart TD
   releaseApi["GitHub Releases API<br/>consulta de versión"]
   prefs["Preferencias de apariencia<br/>prefs.js"]
   backup["Respaldos<br/>js/respaldos.js"]
+  importer["Importador y restaurador<br/>js/importacion.js"]
   contacts["Selector web de contactos<br/>js/contactos.js"]
   links["Apertura de enlaces externos<br/>router.js · deudas.js · entregas.js"]
 

@@ -1,6 +1,6 @@
 # Mapa de dependencias y efectos colaterales
 
-Última actualización: 2026-11-03
+Última actualización: 2026-11-26
 
 Este mapa indica dónde empieza una tarea, qué otras áreas pueden verse afectadas y qué conviene comprobar antes de darla por terminada. No es un grafo exhaustivo: confirma referencias y consumidores en el código actual.
 
@@ -68,7 +68,7 @@ Este mapa indica dónde empieza una tarea, qué otras áreas pueden verse afecta
 Una deuda manual de `Me deben` también se asocia al comprador cuando su nombre normalizado coincide exactamente con el de un comprador existente, aunque no se haya elegido desde el selector. La comprobación de consolidación debe cubrir este caso además de las deudas creadas desde ventas. Al eliminar un grupo con ventas vinculadas, se eliminan esas ventas y se revierten sus efectos para no dejar operaciones huérfanas. En préstamos cobrados, el efecto neto de creación y cobro es cero; la eliminación del grupo no debe descontar nuevamente el monto.
 
 
-## Correcciones de seguridad y restauración — rama de pruebas 2026-11-25
+## Regresiones de seguridad y restauración — 2026-11-25
 
 | Área modificada | Archivos de inicio | Dependencias / efectos que se deben revisar | Pruebas necesarias |
 |---|---|---|---|
@@ -79,4 +79,4 @@ Una deuda manual de `Me deben` también se asocia al comprador cuando su nombre 
 | Abrir respaldo desde Android | Manifest, `MainActivity.java`, `js/respaldos.js`, `js/importacion.js`, `android/README.md` | Intent ACTION_VIEW, singleTop/onNewIntent, URI content/file, MIME, permiso temporal de lectura, carga de WebView y confirmación. | Tocar .rmb desde Descargas; app no abierta y ya abierta; Cancelar sin cambio; Aceptar con Fusionar; backup con contraseña; MIME octet-stream; archivo no compatible y mayor a 64 MB. |
 | Caché y pruebas | `sw.js`, `tests/run.js`, `tests/README.md` | Scripts clásicos globales, dependencias, service worker y workflows manuales. | Verificar CACHE remesas-v41 y cobertura; ejecutar Playwright en Chromium y probar APK nativa separadamente. |
 
-La workflow `Build APK` solo publica una Release cuando corre desde `main`; al ejecutarse con la rama de pruebas compila y deja un artefacto temporal, sin publicar `latest`. La workflow `Pruebas` es manual y no compila APK.
+La workflow `Build APK` solo publica una Release cuando corre desde `main`; al ejecutarse desde otra rama compila y deja un artefacto temporal, sin publicar `latest`. La subida del artefacto es obligatoria y falla si no existe el APK. La workflow `Pruebas` es manual y no compila APK.

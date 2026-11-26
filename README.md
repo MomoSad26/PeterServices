@@ -1,6 +1,6 @@
 # Remesas — PeterServices
 
-Última actualización: 2026-11-10
+Última actualización: 2026-11-26
 
 Aplicación local para administrar un negocio de remesas. Incluye una interfaz web progresiva (PWA) y una APK Android que presenta la misma aplicación dentro de un WebView.
 
@@ -75,7 +75,7 @@ El menú lateral contiene 14 entradas. **Operaciones** ocupa la antigua posició
 
 Instala la APK nueva encima de la anterior. Para que Android acepte la actualización deben conservarse el identificador `com.peterservices.remesas` y la misma clave de firma; el `versionCode` debe aumentar. No desinstales la aplicación como método normal de actualización: la base de datos vive en el dispositivo y la desinstalación puede borrarla.
 
-Usa **Ajustes → Respaldos** para exportar una copia antes de cambios importantes o de migrar entre instalaciones. La PWA y la APK mantienen sus propios almacenamientos locales; para pasar datos entre ellas utiliza exportar e importar un respaldo.
+Usa **Ajustes → Respaldos** para exportar una copia antes de cambios importantes o de migrar entre instalaciones. Al importar puedes elegir **Fusionar**, que conserva los datos actuales e incorpora registros no equivalentes, o **Reemplazar todo**, que restaura el estado del archivo y elimina los registros locales que no estén en él. El reemplazo exige escribir exactamente `REEMPLAZAR` y guardar antes una copia RMB cifrada del estado actual en `Descargas/Remesas`; si Android no confirma que terminó de guardarla, la operación se cancela. Abrir un archivo `.rmb` desde Descargas siempre ofrece la opción segura de Fusionar; Cancelar no modifica los datos. La PWA y la APK mantienen sus propios almacenamientos locales; para pasar datos entre ellas utiliza exportar e importar un respaldo.
 
 ## Privacidad y seguridad
 

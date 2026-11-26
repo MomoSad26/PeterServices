@@ -1,6 +1,6 @@
 # Contexto técnico del proyecto Remesas
 
-Última actualización: 2026-11-03
+Última actualización: 2026-11-26
 
 ## Producto y arquitectura
 
@@ -19,7 +19,7 @@ Remesas es una aplicación local de gestión de un negocio de remesas: clientes,
 - Envíos, ventas, compras, gastos, In/Out y transferencias internas pueden afectar saldos; los cambios se reflejan en balance, historial por divisa y búsqueda.
 - Las transferencias internas registran cantidades origen/destino introducidas manualmente, sin tasa automática ni ganancia. Se reflejan como una salida y una entrada, respectivamente.
 - Entregas contiene Destinatarios, Mensajeros y Compradores. Las ventas pueden guardar `comprador_id` y un snapshot histórico de nombre y contacto.
-- `js/deudas.js` agrupa virtualmente las deudas pendientes por comprador (nombre normalizado), divisa y tipo. Las filas individuales siguen en `DB.deudas`; cobrar un grupo cambia todos sus integrantes y aplica su efecto de balance una sola vez por registro.
+- `js/deudas.js` agrupa virtualmente las deudas pendientes por `comprador_id` (identidad primaria), divisa y tipo. Solo los registros legacy sin ID usan nombre normalizado y el grupo se marca «Identidad no verificada». Las filas individuales siguen en `DB.deudas`; cobrar un grupo cambia sus integrantes y aplica el efecto de balance una sola vez por registro.
 - Los envíos admiten entrega global (`cantidad_entrega_global` + `divisa_entrega_global`) cuando no hay destinatarios; si hay splits, solo esos splits representan las entregas efectivas. Los campos globales quedan como plantilla para splits nuevos y no alteran los existentes. Balance, deudas e historial consumen la misma lista de entregas efectivas.
 - Las deudas nuevas de envío guardan `origen_detalle_id` para relacionar cada deuda con su split. Para deudas antiguas sin ese campo, el vínculo puede recuperarse por destinatario, monto y divisa cuando la coincidencia es única. El WhatsApp al mensajero se construye con el destinatario de ese split; las deudas manuales solo muestran Editar si siguen pendientes y tienen `origen === null`.
 - La notificación a un mensajero desde un grupo de cobro prepara un WhatsApp con todas las divisas pendientes del comprador; la persona usuaria confirma el envío desde WhatsApp. Los mensajes de cobro, entrega y aviso de pago deben usar saltos de línea reales y una sola codificación URL.
@@ -30,7 +30,10 @@ Remesas es una aplicación local de gestión de un negocio de remesas: clientes,
 - El menú lateral contiene 14 entradas. Operaciones ocupa la antigua posición de Compras y usa una sola ruta: `#/operaciones`. `operacionesTab` (`compra`/`ventas`) vive en memoria; Compra abre por defecto y el topbar refleja la pestaña. Los alias `#/compras` y `#/ventas` llevan a la pestaña respectiva. El Panel enlaza cada indicador con su pestaña y el buscador conserva secciones separadas; las tablas y reglas de Compra y Ventas no se fusionan.
 - Cada divisa conserva `nombre` como clave interna inmutable y `nombre_visible` como etiqueta editable únicamente desde Balance → Editar divisa. Todas las relaciones, comparaciones y filtros persistidos usan `nombre`; toda presentación usa `nombre_visible`. Las divisas nuevas nacen con ambos nombres iguales y la carga local completa `nombre_visible` ausente con `nombre`.
 - Los respaldos JSON incluyen ambos campos de la tabla `divisas`. Al importar respaldos antiguos se asigna `nombre_visible = nombre`; una etiqueta personalizada local prevalece sobre una importada para la misma divisa y las colisiones visibles se evitan sin modificar las claves internas.
-- Los respaldos cifrados manuales/automáticos se generan en `js/respaldos.js`; `js/importacion.js` implementa la fusión por tabla, remapeo de IDs y actualización incremental del balance. Las tablas ausentes en respaldos antiguos se ignoran y los formatos antiguos siguen siendo importables.
+- Los respaldos cifrados manuales/automáticos se generan en `js/respaldos.js`; `js/importacion.js` valida y aplica Fusionar o Reemplazar todo, remapea IDs y actualiza el balance. Las tablas ausentes en respaldos antiguos se ignoran y los formatos históricos siguen siendo importables.
+- **Fusionar** conserva los datos locales, incorpora registros no equivalentes y puede recuperar registros eliminados después de crear el respaldo; no revierte ediciones posteriores. **Reemplazar todo** sustituye la base de negocio por el snapshot y exige confirmación literal `REEMPLAZAR`, validación previa y copia RMB cifrada previa confirmada por Android en `Descargas/Remesas`. El reemplazo queda deshabilitado en navegador/PWA si no existe destino nativo verificable.
+- Abrir `.rmb` desde otra aplicación Android usa `ACTION_VIEW`, solicita confirmación y solo permite continuar por Fusionar. Cancelar no modifica DB; MainActivity.java limita la lectura a 64 MB.
+- En Android, los guardados de respaldos validan nombre/tamaño/firma/versión y se publican solo tras completar la escritura; la restauración espera las operaciones pendientes antes de informar éxito.
 
 ## Android y publicación
 
@@ -41,6 +44,10 @@ Remesas es una aplicación local de gestión de un negocio de remesas: clientes,
 - Workflow: `.github/workflows/build-apk.yml`. Tiene únicamente `workflow_dispatch`: no compila por push, pull request ni calendario.
 - Al autorizar una compilación manual, el flujo sincroniza la web, usa JDK 17 y Gradle 8.14.3, compila y publica `Remesas.apk` en Releases.
 - Descarga directa: `https://github.com/MomoSad26/PeterServices/releases/latest/download/Remesas.apk`.
+
+## Validación manual de instalación (2026-11-26)
+
+La usuaria confirmó que instaló la aplicación y que funciona correctamente en su dispositivo. Este registro describe la comprobación manual reportada; no equivale a una nueva ejecución automatizada de Playwright ni a una compilación de APK.
 
 ## Dónde buscar más detalle
 

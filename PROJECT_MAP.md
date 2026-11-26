@@ -1,6 +1,6 @@
 # Mapa del proyecto Remesas
 
-Última actualización: 2026-11-10
+Última actualización: 2026-11-26
 
 Índice de navegación. Lee la sección pertinente; no abras todos los archivos por defecto. Las reglas obligatorias están en `docs/INVARIANTS.md` y las relaciones entre módulos en `docs/DEPENDENCY_MAP.md`.
 
@@ -50,7 +50,7 @@ El impacto indica la consecuencia típica de una regresión, no una prioridad pa
 | Historial | `js/historial.js`, `js/paginacion.js`, `js/archivo.js` | cambien filtros, páginas o archivado | Alto: consulta y recuperación de operaciones |
 | Operaciones (Compra/Ventas) | `index.html`, `js/router.js`, `js/movimientos.js` (pestañas), `js/compras.js`, `js/ventas.js`, `js/panel.js`, `js/busqueda.js` | cambien menú, pestañas, accesos del Panel o resultados del buscador | Alto por navegación; crítico por saldos y deudas. La ruta común es `#/operaciones`; las tablas y lógicas de Compra y Ventas siguen separadas. |
 | Deudas | `js/deudas.js` | cambien creación, cierre, cobro o pago | Crítico: obligaciones, consolidación virtual, notificación y saldos |
-| Respaldo y exportación | `js/respaldos.js`, `js/importacion.js`, `js/xlsx.js` | cambien importación, exportación, fusión, cifrado o Excel | Crítico: recuperación y portabilidad de datos |
+| Respaldo y exportación | `js/respaldos.js`, `js/importacion.js`, `js/xlsx.js`, `android/app/src/main/java/com/peterservices/remesas/MainActivity.java` | cambien exportación, fusión, reemplazo, apertura externa `.rmb`, cifrado o Excel | Crítico: recuperación y portabilidad. Reemplazar exige copia RMB previa confirmada por Android; abrir externamente siempre fusiona. |
 | Panel | `js/panel.js` | cambie el resumen operativo Hoy/Ayer | Medio: consistencia de indicadores |
 | Búsqueda | `js/busqueda.js` | cambie el buscador global | Medio: acceso a registros |
 | Fechas | `js/fecha-previa.js` | cambien los controles universales para retroceder/adelantar un día | Medio: fecha de imputación |

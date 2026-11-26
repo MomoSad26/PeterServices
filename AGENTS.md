@@ -1,6 +1,6 @@
 # Remesas — instrucciones compartidas para agentes
 
-Última actualización: 2026-10-29
+Última actualización: 2026-11-26
 
 Remesas es una aplicación local/offline de gestión de remesas: web estática en JavaScript clásico, PWA y APK Android basada en WebView.
 
@@ -20,6 +20,7 @@ Antes de editar código o configuración:
 - Mantén los cambios acotados a la tarea. No aproveches una corrección localizada para reescribir módulos no relacionados.
 - Antes de terminar, revisa el diff y las referencias afectadas. Actualiza mapas/contexto/changelog solo cuando cambie una relación, una regla o una decisión duradera.
 - Distingue entre validaciones ejecutadas, comprobaciones manuales pendientes y pruebas que no existen.
+- Para cambios de respaldos, sigue los contratos de `docs/INVARIANTS.md`: fusión, reemplazo destructivo con copia previa confirmada y apertura externa limitada a Fusionar.
 
 ## Compilación y publicación
 

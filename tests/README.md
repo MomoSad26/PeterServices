@@ -43,7 +43,7 @@ la prueba en el mismo commit. Si agregas una función con efecto en saldos o
 deudas, agrega su comprobación en `run.js`.
 
 
-## Escenarios añadidos en la rama de pruebas
+## Escenarios de regresión de seguridad e integridad
 
 - Las deudas legacy de envío sin `origen_detalle_id` no se asocian a la primera entrega: se marcan ambiguas cuando no hay coincidencia única y requieren asignación manual.
 - Pago, eliminación, aviso al mensajero y edición del envío deben quedar bloqueados mientras la asociación sea ambigua.
@@ -53,3 +53,4 @@ deudas, agrega su comprobación en `run.js`.
 - El callback web de apertura externa presenta Confirmar importación (Cancelar/Aceptar); cancelar no debe cambiar DB y aceptar debe usar Fusionar.
 - El envío de un grupo al mensajero incluye todas las divisas pendientes del mismo comprador_id y tipo; los grupos legacy sin ID solo incluyen sus propios registros y requieren confirmación.
 - Las pruebas de Playwright no pueden verificar por sí solas el selector Android «Abrir con», el flujo real ACTION_VIEW, los permisos del URI ni la instalación APK. Esos pasos deben probarse en un teléfono Android.
+- La usuaria confirmó el 2026-11-26 que instaló la aplicación y que funciona correctamente en su dispositivo; esta comprobación manual no sustituye la ejecución de `npm test` ni la validación automatizada de cada cambio.

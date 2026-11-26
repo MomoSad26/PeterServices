@@ -6,9 +6,10 @@
 - Los ajustes manuales del saldo generan un movimiento In/Out por la diferencia exacta, con `ajuste_saldo: true` y referencia al saldo anterior y nuevo.
 - La importación distingue **Fusionar** (conserva datos locales e incorpora registros no equivalentes) y **Reemplazar todo** (restaura el snapshot del archivo). El reemplazo exige escribir exactamente `REEMPLAZAR`, validar antes de tocar la base y guardar primero una copia RMB cifrada en `Descargas/Remesas`, confirmada por Android. Si falla el guardado, no se reemplaza nada; en PWA/navegador no se ofrece esta modalidad sin destino nativo verificable.
 - Abrir `.rmb` mediante Android `ACTION_VIEW` pide confirmación: Cancelar no cambia la base y Aceptar abre Fusionar. El puente lee el URI local y limita el tamaño del archivo a 64 MB.
-- La escritura de respaldos Android valida nombre, tamaño, firma y versión; usa publicación pendiente con MediaStore en Android 10+ y archivo temporal sincronizado con renombrado en Android 7–9. Los guardados son esperables y la restauración no informa éxito antes de completar la persistencia.
+- La escritura de respaldos Android valida nombre, tamaño, firma y versión; usa publicación pendiente con MediaStore en Android 10+ y archivo temporal sincronizado con renombrado en Android 7–9. La restauración espera a que terminen los guardados pendientes y no informa éxito antes de completar la persistencia.
 - El workflow de APK sigue siendo manual (`workflow_dispatch`), verifica que `Remesas.apk` exista y no esté vacío, falla si no puede subir el artefacto `Remesas-apk` y publica Release únicamente cuando se ejecuta desde `main`.
 - La usuaria confirmó que instaló la aplicación y que funciona correctamente. Es una validación manual de instalación y uso; no se registra aquí como una nueva ejecución de Playwright ni como una compilación adicional.
+
 ## 2026-11-25 — «Recibe:» en el mensaje al cliente
 
 - El WhatsApp al cliente (o trabajador) cuando se entrega un envío incluye la línea `Recibe: [nombre completo del destinatario]` (si la ficha no tiene nombre completo, se usa el nombre corto) debajo de la cantidad. Con varios destinatarios, cada `Entrega N` lleva su propio `Recibe:` (sustituye al antiguo « — nombre»). Al pagar una sola entrega en «Pagar a», el mensaje nombra a quien recibe esa entrega. Sin destinatario no se añade la línea.

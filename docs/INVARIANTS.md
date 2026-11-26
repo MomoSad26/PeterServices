@@ -1,6 +1,6 @@
 # Invariantes del proyecto Remesas
 
-Última actualización: 2026-11-25
+Última actualización: 2026-11-26
 
 Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de instalar actualizaciones. Se deben revisar antes de modificar código funcional, persistencia, navegación, PWA o Android. Si una tarea exige cambiar una de ellas, debe tratarse como una decisión técnica explícita, no como un efecto secundario.
 
@@ -88,6 +88,7 @@ No incluyas en documentación, ejemplos, capturas, issues o logs datos identific
 - Respaldos tienen dos modos explícitos: Fusionar conserva los datos locales, incorpora registros no equivalentes y puede recuperar registros borrados después del respaldo; no revierte las ediciones posteriores. Reemplazar todo restaura la base de negocio al snapshot del archivo y es destructivo: exige escribir exactamente `REEMPLAZAR`, validar las tablas/IDs/estructuras antes de tocar la base y guardar primero una copia RMB cifrada del estado actual en `Descargas/Remesas/antes-de-reemplazar_<fecha>.rmb`. El puente Android debe confirmar que la copia terminó de guardarse; si falla, no se reemplaza nada. Bloquea la operación si hay escrituras pendientes o un respaldo automático en curso. En navegador/PWA sin un destino nativo verificable, deshabilita el reemplazo. Las preferencias locales y la contraseña almacenada del dispositivo no forman parte de la base de negocio restaurada. No usar el modo de reemplazo para abrir archivos externos ni iniciar una restauración sin confirmación.
 - Abrir un `.rmb` mediante Android `ACTION_VIEW` siempre muestra confirmación previa con Cancelar a la izquierda y Aceptar a la derecha. Aceptar abre el flujo Fusionar; Cancelar no cambia DB. El puente nativo solo entrega el contenido de un URI de archivo legible localmente y limita tamaño; no debe aceptar código, rutas arbitrarias ni ejecutar contenido del backup.
 - Configurar/cambiar contraseña de respaldo requiere una confirmación no premarcada de que la persona la guardó de forma segura; la contraseña no tiene recuperación.
+- La escritura de respaldos nativos debe validar nombre, tamaño, firma y versión antes de guardar. En Android 10+ publica mediante MediaStore solo después de completar la escritura; en Android 7–9 escribe y sincroniza un temporal antes de renombrarlo. No confirmes una copia previa ni permitas Reemplazar todo hasta que Android confirme el guardado completo.
 - Mantén el ámbito global y el orden de scripts actuales. No modularizar/refactorizar la arquitectura global como parte de estas correcciones de seguridad; cualquier migración a módulos ES debe ser una tarea separada con plan de regresión.
 
 - En deudas legacy sin `comprador_id`, el nombre normalizado solo puede usarse como llave de compatibilidad. No se debe buscar por nombre y copiar teléfono/dirección de una ficha arbitraria: podría corresponder a un homónimo. Los datos de contacto se toman del snapshot de la deuda o de la ficha vinculada por `comprador_id`. Antes de notificar un grupo legacy no verificado, pide confirmación explícita.

@@ -72,7 +72,8 @@ function renderPrecioEspecialForm(content){
   bindAddOnSelect(document.getElementById('pe-moneda'), addMoneda, monedaOptionsHtml);
   bindAddOnSelect(document.getElementById('pe-divisa-ganancia'), addDivisa, divisaOptionsHtml);
 
-  const getEntregas=wireEntregasEnvio('pe',p?obtenerEntregasEnvio(p):null);
+  // Precio especial mantiene su lógica de entregas independiente del reparto global.
+  const getEntregas=wireEntregasEnvio('pe',p?obtenerEntregasEnvio(p):null,{repartoActivo:false});
   const getGananciasAdicionales=wireGananciasAdicionalesEnvio('pe',p?obtenerGananciasAdicionalesEnvio(p):[]);
   let formaGanancia = forma || 'Efectivo';
   document.querySelectorAll('#pe-forma .pill').forEach(pill=>{

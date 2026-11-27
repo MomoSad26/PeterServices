@@ -271,7 +271,7 @@ function openEnvioEditModal(id,onSaved){
   if(!entity)entity={id:null,nombre:'(eliminado)'};
   const pickerModo=e.tipo==='trabajador'?'trabajador':(e.tipo==='cliente_directo'?'cliente':'combinado');
   const entityLabel=e.tipo==='trabajador'?'Trabajador':(e.tipo==='cliente_directo'?'Cliente':'Cliente o trabajador');
-  const splitsIniciales=obtenerSplitsEnvio(e);
+  const splitsIniciales=obtenerSplitsEnvio(e).map(x=>({...x}));
   const tieneCantidadEntregaGlobal=Object.prototype.hasOwnProperty.call(e,'cantidad_entrega_global');
   const cantidadEntregaCalculada=Number(e.cantidad_enviada)>0&&Number(e.precio)>0
     ? round2(Number(e.cantidad_enviada)*Number(e.precio)) : null;
@@ -279,6 +279,12 @@ function openEnvioEditModal(id,onSaved){
     ? e.cantidad_entrega_global : (cantidadEntregaCalculada??'');
   const divisaGlobalInicial=Object.prototype.hasOwnProperty.call(e,'divisa_entrega_global')
     ? e.divisa_entrega_global : (splitsIniciales[0]?.divisa || e.divisa_entrega || '');
+  // En envíos existentes con un solo destinatario, el global es la entrega real.
+  // Se normaliza únicamente la copia del formulario; cancelar no modifica la DB.
+  if(e.tipo!=='precio_especial'&&splitsIniciales.length===1){
+    splitsIniciales[0].cantidad=cantidadGlobalInicial??'';
+    splitsIniciales[0].divisa=divisaGlobalInicial||'';
+  }
 
   openModal(`
     <div class="modal-title">Editar envío</div>
@@ -306,7 +312,7 @@ function openEnvioEditModal(id,onSaved){
 
     <label class="field-label">Destinatarios (splits de entrega, opcionales)</label>
     ${entregasEnvioHtml('ee',splitsIniciales)}
-    <div class="hint">Cada split conserva su cantidad y divisa. Los nuevos splits copian los valores globales actuales.</div>
+    <div class="hint">Los nuevos destinatarios muestran la cantidad global restante. Al editar la cantidad o divisa de uno, se recalculan los posteriores; el global no cambia los splits existentes por sí solo.</div>
 
     <label class="field-label">Cotizado a</label>
     <input type="number" inputmode="decimal" step="0.01" id="ee-cotizado" value="${e.cotizado_a!==null&&e.cotizado_a!==undefined?e.cotizado_a:''}" placeholder="Opcional">
@@ -337,7 +343,7 @@ function openEnvioEditModal(id,onSaved){
   bindAddOnSelect(document.getElementById('ee-moneda'),addMoneda,monedaOptionsHtml);
   bindAddOnSelect(document.getElementById('ee-divisa-entrega'),addDivisa,divisaOptionsHtml);
   bindAddOnSelect(document.getElementById('ee-divisa-ganancia'),addDivisa,divisaOptionsHtml);
-  const getEntregas=wireEntregasEnvio('ee',splitsIniciales);
+  const getEntregas=wireEntregasEnvio('ee',splitsIniciales,{repartoActivo:e.tipo!=='precio_especial'});
   const getGananciasAdicionales=wireGananciasAdicionalesEnvio('ee',obtenerGananciasAdicionalesEnvio(e));
   document.getElementById('ee-entity-picker').onclick=()=>openEntityPicker(pickerModo,(item,tipo)=>{
     entity=item;entityTipo=pickerModo==='combinado'?tipo:pickerModo;

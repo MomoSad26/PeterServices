@@ -309,7 +309,10 @@ function wireEntregasEnvio(pref,inicial,{repartoActivo=true}={}){
   cantidadGlobalEl?.addEventListener('change',actualizarAviso);
   divisaGlobalEl?.addEventListener('change',actualizarAviso);
   render();
-  return ()=>splits.map(x=>({...x,cantidad:Number(x.cantidad),divisa:String(x.divisa||'')}));
+  const obtenerSplits=()=>splits.map(x=>({...x,cantidad:Number(x.cantidad),divisa:String(x.divisa||'')}));
+  // También se invoca cuando Cantidad enviada × Precio actualiza la global automáticamente.
+  obtenerSplits.actualizarAviso=actualizarAviso;
+  return obtenerSplits;
 }
 function resumenGananciasEnvio(e){
   const totales=new Map();
@@ -409,6 +412,7 @@ function wireEnvioForm(content, {tipo, getEntity, setEntity, entityRequired, onS
     if(!gananciaTouched){
       gananciaEl.value = (cotizado!==null) ? round2(cant*(cotizado-precio)) : '';
     }
+    getEntregas.actualizarAviso?.();
     if(cotizado!==null && cotizado < precio){
       cotizadoEl.classList.add('err');
       revisarBtn.disabled = true;

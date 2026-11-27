@@ -1,4 +1,4 @@
-const CACHE = 'remesas-v46';
+const CACHE = 'remesas-v47';
 const FILES = [
   './',
   './index.html',

@@ -422,6 +422,10 @@ function pruebasEstaticas(){
     },['#ee-fecha','#ee-entity-picker','#ee-cantidad','#ee-moneda','#ee-precio','#ee-cantidad-entregar','#ee-divisa-entrega','#ee-entregas-list','#ee-cotizado','#ee-ganancia','#ee-divisa-ganancia','#ee-forma','#ee-ganancias-extra','#ee-descuenta','#ee-nota','#ee-save']);
     check(ordenEdicion,'el formulario de edición respeta el nuevo orden con divisa global');
     check(await p.locator('#ee-cantidad-entregar').inputValue()==='15','la edición conserva la cantidad global usada como plantilla');
+    check(await p.locator('#ee-entregas-list .card').count()===2 &&
+      await p.locator('#ee-entregas-list [data-cant-split="0"]').inputValue()==='100' &&
+      await p.locator('#ee-entregas-list [data-cant-split="1"]').inputValue()==='200',
+      'al abrir edición, dos o más destinatarios conservan sus cantidades guardadas');
     await escribir('#ee-entregas-list [data-cant-split="1"]','210');
     await clic('#ee-save',250); await clic('#cd-ok',450);
     const deudaEditada=await p.evaluate(id=>{const d=DB.deudas.find(x=>x.id===id);return d?{monto:d.monto,estado:d.estado}:null;},deudaD2.id);

@@ -1,3 +1,11 @@
+## 2026-11-26 — Reparto automático de cantidades entre destinatarios
+- **Nuevos destinatarios:** reciben el remanente de la cantidad global, restando solo los splits anteriores en la misma divisa global; no se realiza conversión entre monedas.
+- **Edición en cascada:** cambiar la cantidad o divisa de un split recalcula todos los posteriores. Los splits anteriores no cambian y las ediciones manuales posteriores se reemplazan por el cálculo.
+- **Eliminación:** con dos o más destinatarios restantes se preservan sus importes; al quedar uno se normaliza a la cantidad/divisa global; al quedar cero se vuelve a la entrega global.
+- **Edición de registros existentes:** al abrir un envío con un solo destinatario, el formulario muestra el importe global. La base solo se modifica al guardar.
+- **Avisos:** el formulario y el resumen informan exceso con su diferencia exacta o cantidad sin asignar en la divisa global. Son informativos y no bloquean el guardado; divisas diferentes no se suman.
+- **Alcance:** Precio especial permanece fuera de esta lógica. Se ampliaron las pruebas automáticas con ejemplos de divisas mixtas, cascada, eliminación, importes negativos visibles y normalización del único split. No se compiló ni publicó APK.
+
 ## 2026-11-26 — Documentación consolidada en main y validación de instalación
 
 - Se trasladó a la documentación de `main` el estado actual de las mejoras de integridad de deudas legacy, identidad de compradores, trazabilidad de ajustes de saldo y restauración segura.

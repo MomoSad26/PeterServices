@@ -20,7 +20,6 @@ flowchart TD
     clients["Clientes<br/>js/clientes.js"]
     workers["Trabajadores<br/>js/trabajadores.js"]
     shipments["Envíos<br/>js/envios.js"]
-    special["Precio especial<br/>js/precio-especial.js"]
     deliveries["Entregas<br/>js/entregas.js"]
     history["Historial de envíos<br/>js/historial.js"]
     operations["Operaciones, Gastos e In/Out<br/>js/movimientos.js + ventas, compras, gastos, in-out"]
@@ -57,7 +56,6 @@ flowchart TD
   router -->|"#/trabajadores y detalles"| workers
   router -->|"#/envio-trabajador/:id"| workers
   router -->|"#/envio"| shipments
-  router -->|"#/precio-especial"| special
   router -->|"#/entregas"| deliveries
   router -->|"#/historial"| history
   router -->|"#/operaciones, #/gastos, #/in-out"| operations
@@ -98,14 +96,12 @@ flowchart TD
   debts -->|"lee / guarda"| db
   backups -->|"exporta / importa"| db
   excel -->|"lee datos para el reporte"| db
-  special -->|"lee / guarda envíos especiales"| db
   archive -->|"marca o restaura archivado"| db
   importer -->|"fusiona registros y remapea IDs"| db
   panel -.->|"lee indicadores"| db
   search -.->|"busca en varias tablas"| db
 
   shipments -->|"aplica efectos contables"| balanceCore
-  special -->|"aplica efectos del envío especial"| balanceCore
   operations -->|"ajusta saldos"| balanceCore
   transfers -->|"resta origen y suma destino"| balanceCore
   debts -->|"aplica cobros y pagos"| balanceCore
@@ -133,7 +129,6 @@ flowchart TD
   click clients "https://github.com/MomoSad26/PeterServices/blob/main/js/clientes.js" "Abrir clientes.js"
   click workers "https://github.com/MomoSad26/PeterServices/blob/main/js/trabajadores.js" "Abrir trabajadores.js"
   click shipments "https://github.com/MomoSad26/PeterServices/blob/main/js/envios.js" "Abrir envios.js"
-  click special "https://github.com/MomoSad26/PeterServices/blob/main/js/precio-especial.js" "Abrir precio-especial.js"
   click deliveries "https://github.com/MomoSad26/PeterServices/blob/main/js/entregas.js" "Abrir entregas.js"
   click history "https://github.com/MomoSad26/PeterServices/blob/main/js/historial.js" "Abrir historial.js"
   click operations "https://github.com/MomoSad26/PeterServices/blob/main/js/movimientos.js" "Abrir movimientos.js"
@@ -159,7 +154,7 @@ flowchart TD
   classDef actor fill:#f8fafc,stroke:#334155,stroke-width:1.5px,color:#0f172a
   class user actor
   class index,router entry
-  class panel,search,clients,workers,shipments,special,deliveries,history,operations,transfers,balance,debts,backups,settings screen
+  class panel,search,clients,workers,shipments,deliveries,history,operations,transfers,balance,debts,backups,settings screen
   class ui,utils,paging,date,contacts,balanceCore,reorder,archive,importer,excel support
   class db,idb,ls storage
 ~~~
@@ -167,7 +162,7 @@ flowchart TD
 ### Cómo interpretar las conexiones
 
 - Las flechas desde router.js representan los casos de ruta que efectivamente existen en route(). No todas corresponden a una entrada del menú.
-- El menú lateral contiene 14 entradas. Buscar abre la ruta auxiliar #/busqueda desde el botón de la barra superior; Precio especial también es una ruta, pero no una entrada independiente del menú.
+- El menú lateral contiene 14 entradas. Buscar abre la ruta auxiliar #/busqueda desde el botón de la barra superior. Los enlaces antiguos a #/precio-especial redirigen al Historial; ya no existe un formulario para crear ese tipo de envío.
 - Operaciones, Gastos e In/Out comparten el listado paginado de movimientos.js; cada tipo vive en su archivo (ventas.js, compras.js, gastos.js, in-out.js). La ruta #/operaciones presenta pestañas Compra y Ventas; las otras dos rutas muestran sus listados correspondientes. Compartir archivo no significa que Compra y Ventas compartan tablas.
 - Historial significa Historial de envíos: historial.js lista y abre el detalle de los envíos. No es un historial unificado de todas las operaciones.
 - Entregas agrupa tres pestañas internas: Destinatarios, Mensajeros y Compradores. Por eso los formularios de envíos y ventas consultan ese mismo módulo para seleccionar las personas correspondientes.
@@ -298,7 +293,7 @@ flowchart TD
 | sw.js | Caché y estrategia offline de la PWA; no es la base de datos del negocio. |
 | MainActivity.java | Activity Android que aloja el WebView y proporciona el puente nativo; no contiene la lógica de negocio web. |
 
-**Detalle de implementación que conviene conocer:** actualmente existe una definición de mergeImport() tanto en js/archivo.js como en js/importacion.js. Según el orden real de index.html, importacion.js se carga después y su definición queda como la función global utilizada por la importación desde Respaldos. Este documento refleja esa ruta efectiva; no se modificó esa duplicidad porque el alcance solicitado es documental.
+**Importación de respaldos:** `mergeImport()` está definida en `js/importacion.js`. `js/archivo.js` se ocupa del archivado y la recuperación de registros; no contiene una segunda implementación de la fusión.
 
 ## 4. Alcance y mantenimiento del diagrama
 

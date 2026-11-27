@@ -40,6 +40,7 @@ function pruebasEstaticas(){
   check(faltanEnDisco.length===0, 'todos los scripts de index.html existen ' + faltanEnDisco.join(','));
   check(faltanEnSw.length===0, 'todos los scripts están en la caché offline (sw.js) ' + faltanEnSw.join(','));
   check(sobranEnSw.length===0, 'sw.js no lista scripts que index.html no carga ' + sobranEnSw.join(','));
+  check(!scripts.includes('js/precio-especial.js') && !fs.existsSync(path.join(RAIZ,'js/precio-especial.js')), 'el módulo retirado no se carga ni existe en el repositorio');
   const manifestAndroid=fs.readFileSync(path.join(RAIZ,'android/app/src/main/AndroidManifest.xml'),'utf8');
   const actividadAndroid=fs.readFileSync(path.join(RAIZ,'android/app/src/main/java/com/peterservices/remesas/MainActivity.java'),'utf8');
   check(manifestAndroid.includes('android.intent.action.VIEW') && manifestAndroid.includes('application/octet-stream'),
@@ -121,7 +122,10 @@ function pruebasEstaticas(){
     seccion('1. Menú y rutas');
     const rutas = await p.evaluate(()=>[...document.querySelectorAll('.menu-list a')].map(a=>a.getAttribute('href')));
     check(rutas[rutas.length-1]==='#/ajustes', 'Ajustes es el último menú');
-    for(const h of [...rutas, '#/deudas/pagar_a', '#/deudas/me_deben', '#/entregas/destinatarios', '#/entregas/mensajeros', '#/entregas/compradores', '#/compras', '#/ventas', '#/busqueda', '#/precio-especial']) await ir(h);
+    for(const h of [...rutas, '#/deudas/pagar_a', '#/deudas/me_deben', '#/entregas/destinatarios', '#/entregas/mensajeros', '#/entregas/compradores', '#/compras', '#/ventas', '#/busqueda']) await ir(h);
+    await ir('#/precio-especial');
+    const aliasEspecialRedirige=await p.evaluate(()=>location.hash==='#/historial' && !!document.getElementById('h-list'));
+    check(aliasEspecialRedirige, 'los enlaces antiguos de Precio especial redirigen al historial sin abrir un formulario retirado');
     check(errores.length===0, `las ${rutas.length} rutas del menú y sus variantes abren sin errores ` + errores.join(' | '));
 
     seccion('2. Cliente y aviso de código de país');
@@ -319,17 +323,73 @@ function pruebasEstaticas(){
     await p.evaluate(id=>{DB.envios=DB.envios.filter(e=>e.id!==id);save();route();},envioUnicoNormalizar.id);
     await espera(250);
 
-    seccion('5a.4 Precio especial conserva la edición independiente de entregas');
-    await ir('#/precio-especial');
-    await clic('#pe-add-entrega',150);
-    await escribir('#pe-entregas-list [data-cant-split="0"]','50');
-    await escribir('#pe-entregas-list [data-div-split="0"]',D1);
-    await clic('#pe-add-entrega',150);
-    await escribir('#pe-entregas-list [data-cant-split="1"]','40');
-    await escribir('#pe-entregas-list [data-cant-split="0"]','60');
-    check(await p.locator('#pe-entregas-list [data-cant-split="1"]').inputValue()==='40',
-      'editar una entrega en Precio especial no dispara cascada ni cambia otra entrega');
-    await ir('#/panel');
+    seccion('5a.4 Los envíos históricos conservan sus datos y usan los flujos normales');
+    const envioEspecialLegacyId=await p.evaluate(({clienteId,d1,d2})=>{
+      const e={id:nextId('envios'),tipo:'precio_especial',cliente_id:clienteId,trabajador_id:null,
+        cantidad_enviada:10,moneda:'USD',precio:1,cotizado_a:1.5,ganancia:5,divisa_ganancia:d2,
+        forma_ganancia:'Efectivo',fecha_hora:Date.now(),nota:'Registro histórico legado',descuenta_ahora:1,
+        cantidad_entrega_global:100,divisa_entrega_global:d1,
+        entregas:[
+          {id:'legacy-especial-1',destinatario_id:null,destinatario_nombre:'Destino legado 1',cantidad:60,divisa:d1},
+          {id:'legacy-especial-2',destinatario_id:null,destinatario_nombre:'Destino legado 2',cantidad:40,divisa:d2}
+        ],
+        cantidad_pagada:60,divisa_entrega:d1,destinatario_id:null,destinatario_nombre:'',ganancias_adicionales:[]};
+      DB.envios.push(e);save();return e.id;
+    },{clienteId:cid,d1:D1,d2:D2});
+    await ir('#/historial');
+    const legacyFilaNormal=await p.evaluate(id=>{
+      const el=document.querySelector('#h-list .list-item[data-id="'+id+'"]');
+      return !!el&&!el.textContent.includes('Precio especial')&&!el.textContent.includes('⭐');
+    },envioEspecialLegacyId);
+    check(legacyFilaNormal,'un envío histórico se muestra en el historial como envío normal');
+    await p.locator('#h-list .list-item[data-id="'+envioEspecialLegacyId+'"]').click(); await espera(300);
+    const legacyDetalleNormal=await p.evaluate(()=>{
+      const t=document.getElementById('app-content').innerText;
+      return t.includes('Cliente')&&t.includes('60')&&t.includes('40')&&!t.includes('Precio especial');
+    });
+    check(legacyDetalleNormal,'el detalle conserva las cantidades/divisas históricas sin mostrar la función retirada');
+    await clic('#ed-edit',300);
+    check(await p.locator('#ee-entregas-list [data-cant-split="0"]').inputValue()==='60' &&
+      await p.locator('#ee-entregas-list [data-cant-split="1"]').inputValue()==='40',
+      'abrir la edición de un registro histórico no normaliza ni altera sus entregas guardadas');
+    check(await p.locator('#ee-save').isEnabled(),'un registro histórico con cotización antigua puede guardarse sin cambiar ese dato');
+    await clic('#ee-cancel',200);
+    await clic('#ed-duplicar',300);
+    const duplicadoNormal=await p.evaluate(()=>location.hash==='#/envio'&&!!document.getElementById('ef-cantidad'));
+    check(duplicadoNormal,'duplicar un registro histórico abre el formulario normal de envío');
+    check(await p.locator('#ef-entregas-list .card').count()===2 &&
+      await p.locator('#ef-entregas-list [data-cant-split="0"]').inputValue()==='60' &&
+      await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='40',
+      'la duplicación conserva los valores históricos como datos iniciales del formulario normal');
+    await p.evaluate(id=>{DB.envios=DB.envios.filter(e=>e.id!==id);save();location.hash='#/panel';},envioEspecialLegacyId);
+    await espera(250);
+
+    const legacyTrabajador=await p.evaluate(({d1,d2})=>{
+      const t={id:nextId('trabajadores'),nombre:'Trabajador legado de prueba',telefono:'',fecha_registro:Date.now(),activo:1};
+      DB.trabajadores.push(t);
+      const e={id:nextId('envios'),tipo:'precio_especial',cliente_id:null,trabajador_id:t.id,
+        cantidad_enviada:8,moneda:'USD',precio:1,cotizado_a:1.5,ganancia:4,divisa_ganancia:d2,
+        forma_ganancia:'Efectivo',fecha_hora:Date.now(),nota:'Registro histórico de trabajador',descuenta_ahora:1,
+        cantidad_entrega_global:80,divisa_entrega_global:d1,
+        entregas:[{id:'legacy-worker-split-1',cantidad:80,divisa:d1,destinatario_id:null,destinatario_nombre:''}],
+        cantidad_pagada:80,divisa_entrega:d1,ganancias_adicionales:[]};
+      DB.envios.push(e);save();return {trabajadorId:t.id,envioId:e.id};
+    },{d1:D1,d2:D2});
+    await ir('#/trabajador-detalle/'+legacyTrabajador.trabajadorId);
+    const legacyTrabajadorVisible=await p.evaluate(id=>!!document.querySelector('#td-envios .list-item[data-eid="'+id+'"]'),legacyTrabajador.envioId);
+    check(legacyTrabajadorVisible,'la ficha de trabajador incluye sus envíos históricos del flujo retirado');
+    await p.locator('#td-envios .list-item[data-eid="'+legacyTrabajador.envioId+'"]').click(); await espera(300);
+    const duplicadoTrabajadorNormal=async()=>{
+      await clic('#ed-duplicar',300);
+      return p.evaluate(id=>location.hash==='#/envio-trabajador/'+id&&!!document.getElementById('ef-cantidad'),legacyTrabajador.trabajadorId);
+    };
+    check(await duplicadoTrabajadorNormal(),'duplicar un envío histórico de trabajador abre el formulario normal de trabajador');
+    await p.evaluate(({envioId,trabajadorId})=>{
+      DB.envios=DB.envios.filter(e=>e.id!==envioId);
+      DB.trabajadores=DB.trabajadores.filter(t=>t.id!==trabajadorId);
+      save();location.hash='#/panel';
+    },legacyTrabajador);
+    await espera(250);
 
     seccion('5b. Envío con dos destinatarios y ganancia adicional');
     const extra = await p.evaluate(()=>{

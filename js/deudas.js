@@ -704,7 +704,7 @@ function openDeudaDetalle(id, onChange){
  *      Se ofrece en los dos momentos en que un envío queda entregado:
  *      · Al marcar como pagada su deuda en Deudas → Pagar a (switch "No").
  *      · Al guardarlo con "Descontar ahora: Sí" (se entrega en el acto),
- *        incluidos los de precio especial.
+ *        en cualquier tipo de envío con descuento inmediato.
  *      Se avisa a quien corresponda: al TRABAJADOR si el envío lo gestionó
  *      él, o al CLIENTE si es un envío directo. Solo si tiene número.
  *      Se abre WhatsApp con el mensaje escrito; el usuario lo revisa y

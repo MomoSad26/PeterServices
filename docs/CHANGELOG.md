@@ -1,10 +1,17 @@
+## 2026-11-26 — Retirada de Precio especial y compatibilidad histórica
+
+- Se eliminó el formulario/módulo, la ruta activa y las referencias de interfaz que permitían crear nuevos envíos de Precio especial. Los enlaces antiguos a `#/precio-especial` redirigen al Historial.
+- Se unificó el reparto de entregas de los nuevos envíos y se retiraron las excepciones de la funcionalidad eliminada.
+- Los registros históricos mantienen intactos su tipo persistido, entregas, ganancias, identificadores y relaciones; se muestran como envíos normales según su cliente/trabajador. Abrir y cancelar su edición no reescribe sus entregas. La duplicación usa el formulario normal.
+- Se corrigieron la arquitectura, el mapa de dependencias y el contexto del proyecto; se sustituyó la prueba de la funcionalidad retirada por cobertura de compatibilidad legacy. Caché PWA `remesas-v49`. No se compiló ni publicó APK.
+
 ## 2026-11-26 — Reparto automático de cantidades entre destinatarios
 - **Nuevos destinatarios:** reciben el remanente de la cantidad global, restando solo los splits anteriores en la misma divisa global; no se realiza conversión entre monedas.
 - **Edición en cascada:** cambiar la cantidad o divisa de un split recalcula todos los posteriores. Los splits anteriores no cambian y las ediciones manuales posteriores se reemplazan por el cálculo.
 - **Eliminación:** con dos o más destinatarios restantes se preservan sus importes; al quedar uno se normaliza a la cantidad/divisa global; al quedar cero se vuelve a la entrega global.
 - **Edición de registros existentes:** al abrir un envío con un solo destinatario, el formulario muestra el importe global. La base solo se modifica al guardar.
 - **Avisos:** el formulario y el resumen informan exceso con su diferencia exacta o cantidad sin asignar en la divisa global. Son informativos y no bloquean el guardado; divisas diferentes no se suman.
-- **Alcance:** Precio especial permanece fuera de esta lógica. Se ampliaron las pruebas automáticas con ejemplos de divisas mixtas, cascada, eliminación, importes negativos visibles y normalización del único split. Precio especial conserva su lógica independiente de entregas, cubierta por una prueba de regresión. Caché PWA `remesas-v48`. No se compiló ni publicó APK.
+- **Alcance de aquella revisión:** el reparto nuevo se limitó entonces a envíos normales y el flujo especial conservó su lógica independiente. Esa funcionalidad se retiró posteriormente; ver la entrada siguiente. Caché PWA `remesas-v48`. No se compiló ni publicó APK.
 
 ## 2026-11-26 — Documentación consolidada en main y validación de instalación
 

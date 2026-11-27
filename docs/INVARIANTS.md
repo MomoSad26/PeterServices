@@ -9,6 +9,7 @@ Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de 
 - Los datos del negocio viven en el dispositivo, principalmente en IndexedDB. `js/db.js` conserva compatibilidad con localStorage y realiza las migraciones previstas.
 - Nunca borres, reinicies ni sustituyas datos existentes para resolver un defecto. No cambies nombres de campos, IDs o estructuras persistidas sin una migración compatible y reversible.
 - Mantén compatibles los respaldos antiguos. Antes de cambiar el esquema o los formatos, revisa exportación/importación y datos ya guardados.
+- Los envíos históricos con `tipo: 'precio_especial'` son datos legacy, no una función activa: no crear nuevos ni borrarlos o reescribirlos durante lecturas. Se muestran como envíos normales según `cliente_id`/`trabajador_id`; abrir y cancelar su edición debe conservar las entregas persistidas y la clave de deduplicación de respaldos.
 - Las preferencias visuales guardadas por `prefs.js` están separadas del respaldo general; no asumas que se exportan con la base de datos.
 - Archivar historial no equivale a eliminar. Los registros archivados siguen participando en cálculos y relaciones.
 - Las divisas tienen dos nombres con responsabilidades distintas: `nombre` es la clave interna fija usada en todas las relaciones y `nombre_visible` es la etiqueta que se muestra al usuario. Nunca guardes `nombre_visible` en operaciones, deudas, filtros ni relaciones internas; un renombrado solo cambia `nombre_visible`.

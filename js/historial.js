@@ -6,7 +6,7 @@ let retornoHistorialDivisa = null; // (bug preexistente: nunca se declaraba, cau
 let historialDivisaPendienteAlEntrarBalance = null; // reapertura diferida al terminar la navegación de vuelta
 
 function entityNameForEnvio(e){
-  if(e.trabajador_id){
+  if(envioEsDeTrabajador(e)){
     const t = DB.trabajadores.find(x=>x.id===e.trabajador_id);
     return t ? (t.nombre + (t.activo?'':' (eliminado)')) : '(eliminado)';
   } else {
@@ -24,9 +24,8 @@ function applyHistorialFilters(list){
       const name = entityNameForEnvio(e);
       if(!coincideBusqueda(name, f.q)) return false;
     }
-    if(f.tipo==='Clientes' && e.tipo!=='cliente_directo') return false;
-    if(f.tipo==='Trabajadores' && e.tipo!=='trabajador') return false;
-    if(f.tipo==='Especiales' && e.tipo!=='precio_especial') return false;
+    if(f.tipo==='Clientes' && envioEsDeTrabajador(e)) return false;
+    if(f.tipo==='Trabajadores' && !envioEsDeTrabajador(e)) return false;
     if(f.forma!=='Todas' && e.forma_ganancia!==f.forma && !obtenerGananciasAdicionalesEnvio(e).some(g=>g.forma===f.forma)) return false;
     if(f.divisa!=='Todas' && !envioTieneDivisa(e,f.divisa)) return false;
     if(f.fecha==='Hoy'){
@@ -64,7 +63,7 @@ function renderHistorial(content, presetParam){
       <input type="text" id="h-search" placeholder="Buscar por nombre..." value="${escapeHtml(historialFilters.q)}">
     </div>
     <div class="chip-row" id="h-tipo-chips">
-      ${['Todos','Clientes','Trabajadores','Especiales'].map(t=>`<div class="chip ${historialFilters.tipo===t?'active':''}" data-v="${t}">${t}</div>`).join('')}
+      ${['Todos','Clientes','Trabajadores'].map(t=>`<div class="chip ${historialFilters.tipo===t?'active':''}" data-v="${t}">${t}</div>`).join('')}
     </div>
     <div class="chip-row" id="h-fecha-chips">
       ${['Hoy','Semanal','Mensual','Personalizado','Todo'].map(t=>`<div class="chip ${historialFilters.fecha===t?'active':''}" data-v="${t}">${t}</div>`).join('')}
@@ -151,7 +150,7 @@ function renderHistorial(content, presetParam){
 }
 
 function envioRowHtml(e){
-  const icon = e.tipo==='trabajador' ? '👷' : (e.tipo==='precio_especial' ? '⭐' : '📤');
+  const icon = envioEsDeTrabajador(e) ? '👷' : '📤';
   return `
     <div class="list-item" data-id="${e.id}">
       <div class="avatar">${icon}</div>
@@ -173,9 +172,8 @@ function renderEnvioDetalle(content, id){
   if(!e){ content.innerHTML = emptyState('❓','Envío no encontrado'); return; }
   const nombreEntidad = entityNameForEnvio(e);
   content.innerHTML = `
-    ${e.tipo==='precio_especial' ? `<div class="badge badge-gold" style="margin:10px 0;">⭐ Precio especial</div>` : ''}
     <div class="card">
-      <div class="sumrow"><span class="k">${e.tipo==='trabajador'?'Trabajador':'Cliente'}</span><span class="v">${escapeHtml(nombreEntidad)}</span></div>
+      <div class="sumrow"><span class="k">${envioEsDeTrabajador(e)?'Trabajador':'Cliente'}</span><span class="v">${escapeHtml(nombreEntidad)}</span></div>
       <div class="sumrow"><span class="k">Fecha y hora</span><span class="v">${fmtDate(e.fecha_hora)}</span></div>
       <div class="sumrow"><span class="k">Cantidad enviada</span><span class="v">${fmtMoney(e.cantidad_enviada)} ${escapeHtml(e.moneda)}</span></div>
       <div class="sumrow"><span class="k">Precio</span><span class="v">${fmtMoney(e.precio)}</span></div>
@@ -186,7 +184,7 @@ function renderEnvioDetalle(content, id){
         return `<div class="sumrow"><span class="k">${i+1}. ${escapeHtml(x.destinatario_nombre||'Destinatario no especificado')}</span><span class="v">${fmtMoney(x.cantidad)} ${escapeDivisa(x.divisa)} ${deuda?'· '+(deuda.estado==='pagado'?'Pagado':'Pendiente'):''}</span></div>`+
           (x.mensajero_notificado_fecha?`<div class="subtle" style="margin:-3px 0 7px 8px;">Mensajero notificado: ${escapeHtml(mensajeroNotificadoTexto(x))}</div>`:'');
       }).join('')}
-      ${e.tipo!=='precio_especial' ? `<div class="sumrow"><span class="k">Descuento</span><span class="v">${envioDescuentaAhora(e)?'Inmediato':'Cada entrega queda en Deudas → Pagar a'}</span></div>` : ''}
+      <div class="sumrow"><span class="k">Descuento</span><span class="v">${envioDescuentaAhora(e)?'Inmediato':'Cada entrega queda en Deudas → Pagar a'}</span></div>
       <div class="sumrow"><span class="k">Cotizado a</span><span class="v">${e.cotizado_a!==null && e.cotizado_a!==undefined ? fmtMoney(e.cotizado_a) : '—'}</span></div>
       <div class="sumrow"><span class="k">Ganancia principal</span><span class="v">${fmtMoney(envioGananciaMostrada(e))} ${escapeDivisa(e.divisa_ganancia)} · ${escapeHtml(e.forma_ganancia||'')}</span></div>
       ${obtenerGananciasAdicionalesEnvio(e).map((g,i)=>`<div class="sumrow"><span class="k">Ganancia adicional ${i+1} · ${escapeHtml(g.forma)}</span><span class="v">${fmtMoney(g.cantidad)} ${escapeDivisa(g.divisa)}</span></div>`).join('')}
@@ -240,14 +238,11 @@ function duplicarEnvio(id){
   if(!e){ alertDialog('No se pudo duplicar', 'No se pudo duplicar porque el registro original ya no existe.'); return; }
   const copia = copiaParaDuplicar(e);
   retornoHistorialDivisa = null;
-  if(e.tipo==='trabajador'){
+  if(envioEsDeTrabajador(e)){
     const t = DB.trabajadores.find(x=>x.id===e.trabajador_id && x.activo);
     if(!t){ alertDialog('No se pudo duplicar', 'El trabajador de este envío fue eliminado.'); return; }
     duplicadoEnvioPendiente = {tipo:'trabajador', envio:copia};
     location.hash = `#/envio-trabajador/${t.id}`;
-  } else if(e.tipo==='precio_especial'){
-    duplicadoEnvioPendiente = {tipo:'precio_especial', envio:copia};
-    location.hash = '#/precio-especial';
   } else {
     duplicadoEnvioPendiente = {tipo:'cliente_directo', envio:copia};
     location.hash = '#/envio';
@@ -266,22 +261,26 @@ function openEnvioEditModal(id,onSaved){
       `Hay ${deudasAmbiguas.length} deuda(s) antigua(s) sin una entrega identificable. Abra cada deuda en «Pagar a» y use «Asignar entrega» antes de editar este envío.`);
     return;
   }
-  let entityTipo=e.trabajador_id?'trabajador':'cliente';
-  let entity=entityTipo==='trabajador'?DB.trabajadores.find(x=>x.id===e.trabajador_id):DB.clientes.find(x=>x.id===e.cliente_id);
+  const esTrabajador=envioEsDeTrabajador(e);
+  let entityTipo=esTrabajador?'trabajador':'cliente';
+  let entity=esTrabajador?DB.trabajadores.find(x=>x.id===e.trabajador_id):DB.clientes.find(x=>x.id===e.cliente_id);
   if(!entity)entity={id:null,nombre:'(eliminado)'};
-  const pickerModo=e.tipo==='trabajador'?'trabajador':(e.tipo==='cliente_directo'?'cliente':'combinado');
-  const entityLabel=e.tipo==='trabajador'?'Trabajador':(e.tipo==='cliente_directo'?'Cliente':'Cliente o trabajador');
+  const pickerModo=esTrabajador?'trabajador':'cliente';
+  const entityLabel=esTrabajador?'Trabajador':'Cliente';
   const splitsIniciales=obtenerSplitsEnvio(e).map(x=>({...x}));
   const tieneCantidadEntregaGlobal=Object.prototype.hasOwnProperty.call(e,'cantidad_entrega_global');
   const cantidadEntregaCalculada=Number(e.cantidad_enviada)>0&&Number(e.precio)>0
     ? round2(Number(e.cantidad_enviada)*Number(e.precio)) : null;
   const cantidadGlobalInicial=tieneCantidadEntregaGlobal
     ? e.cantidad_entrega_global : (cantidadEntregaCalculada??'');
+  const cotizadoOriginal=e.cotizado_a===null||e.cotizado_a===undefined?null:Number(e.cotizado_a);
   const divisaGlobalInicial=Object.prototype.hasOwnProperty.call(e,'divisa_entrega_global')
     ? e.divisa_entrega_global : (splitsIniciales[0]?.divisa || e.divisa_entrega || '');
-  // En envíos existentes con un solo destinatario, el global es la entrega real.
-  // Se normaliza únicamente la copia del formulario; cancelar no modifica la DB.
-  if(e.tipo!=='precio_especial'&&splitsIniciales.length===1){
+  // En envíos normales con un único destinatario se muestra el global.
+  // Los registros legacy del flujo retirado conservan sus entregas originales:
+  // abrir o cancelar la edición no debe alterar datos históricos.
+  const conservarSplitsHistoricos=e.tipo==='precio_especial';
+  if(!conservarSplitsHistoricos&&splitsIniciales.length===1){
     splitsIniciales[0].cantidad=cantidadGlobalInicial??'';
     splitsIniciales[0].divisa=divisaGlobalInicial||'';
   }
@@ -312,7 +311,7 @@ function openEnvioEditModal(id,onSaved){
 
     <label class="field-label">Destinatarios (splits de entrega, opcionales)</label>
     ${entregasEnvioHtml('ee',splitsIniciales)}
-    <div class="hint">${e.tipo==='precio_especial'?'Cada entrega conserva sus valores; no se aplica el reparto automático.':'Los nuevos destinatarios muestran la cantidad global restante. Al editar la cantidad o divisa de uno, se recalculan los posteriores; el global no cambia los splits existentes por sí solo.'}</div>
+    <div class="hint">Los nuevos destinatarios muestran la cantidad global restante. Al editar la cantidad o divisa de uno, se recalculan los posteriores; el global no cambia los splits existentes por sí solo.</div>
 
     <label class="field-label">Cotizado a</label>
     <input type="number" inputmode="decimal" step="0.01" id="ee-cotizado" value="${e.cotizado_a!==null&&e.cotizado_a!==undefined?e.cotizado_a:''}" placeholder="Opcional">
@@ -327,13 +326,11 @@ function openEnvioEditModal(id,onSaved){
     <label class="field-label">GANANCIAS ADICIONALES</label>
     ${gananciasAdicionalesEnvioHtml('ee')}
 
-    ${e.tipo!=='precio_especial'?`
-      <label class="field-label">Descontar divisa pagada del balance general al pagar</label>
-      <div class="pill-row" id="ee-descuenta">
-        <div class="pill ${!envioDescuentaAhora(e)?'active':''}" data-v="0">No</div>
-        <div class="pill ${envioDescuentaAhora(e)?'active':''}" data-v="1">Sí</div>
-      </div>
-    `:''}
+    <label class="field-label">Descontar divisa pagada del balance general al pagar</label>
+    <div class="pill-row" id="ee-descuenta">
+      <div class="pill ${!envioDescuentaAhora(e)?'active':''}" data-v="0">No</div>
+      <div class="pill ${envioDescuentaAhora(e)?'active':''}" data-v="1">Sí</div>
+    </div>
 
     <label class="field-label">Nota</label>
     <textarea id="ee-nota" maxlength="500" placeholder="Opcional">${escapeHtml(e.nota||'')}</textarea>
@@ -343,7 +340,7 @@ function openEnvioEditModal(id,onSaved){
   bindAddOnSelect(document.getElementById('ee-moneda'),addMoneda,monedaOptionsHtml);
   bindAddOnSelect(document.getElementById('ee-divisa-entrega'),addDivisa,divisaOptionsHtml);
   bindAddOnSelect(document.getElementById('ee-divisa-ganancia'),addDivisa,divisaOptionsHtml);
-  const getEntregas=wireEntregasEnvio('ee',splitsIniciales,{repartoActivo:e.tipo!=='precio_especial'});
+  const getEntregas=wireEntregasEnvio('ee',splitsIniciales);
   const getGananciasAdicionales=wireGananciasAdicionalesEnvio('ee',obtenerGananciasAdicionalesEnvio(e));
   document.getElementById('ee-entity-picker').onclick=()=>openEntityPicker(pickerModo,(item,tipo)=>{
     entity=item;entityTipo=pickerModo==='combinado'?tipo:pickerModo;
@@ -375,7 +372,8 @@ function openEnvioEditModal(id,onSaved){
   referenciaEl.addEventListener('input',()=>{referenciaTouched=true;});
   function validarCotizado(){
     const cotRaw=cotizadoEl.value.trim(),cot=cotRaw===''?null:Number(cotRaw);
-    const invalid=e.tipo!=='precio_especial'&&cot!==null&&(!Number.isFinite(cot)||cot<Number(precioEl.value));
+    const cotizadoHistoricoConservado=e.tipo==='precio_especial'&&cot===cotizadoOriginal&&Number(precioEl.value)===Number(e.precio);
+    const invalid=cot!==null&&(!Number.isFinite(cot)||cot<Number(precioEl.value))&&!cotizadoHistoricoConservado;
     cotizadoEl.classList.toggle('err',!!invalid);saveBtn.disabled=!!invalid;saveBtn.style.opacity=invalid?.5:1;
   }
   function recalc(){
@@ -384,7 +382,7 @@ function openEnvioEditModal(id,onSaved){
       referenciaEl.value=(cantidad>0&&precio>0)?round2(cantidad*precio):'';
     }
     getEntregas.actualizarAviso?.();
-    if(e.tipo!=='precio_especial'&&!gananciaTouched){
+    if(!gananciaTouched){
       const cotRaw=cotizadoEl.value.trim();
       if(cotRaw!=='')gananciaEl.value=round2(Number(cantidadEl.value||0)*(Number(cotRaw)-Number(precioEl.value||0)));
     }
@@ -413,7 +411,8 @@ function openEnvioEditModal(id,onSaved){
        !['Efectivo','Transferencia','USD'].includes(formaGanancia)||!fechaVal){
       toast('Revise las cantidades, divisas y formas de ganancia.');return;
     }
-    if(e.tipo!=='precio_especial'&&cotizado_a!==null&&(!Number.isFinite(cotizado_a)||cotizado_a<precio)){
+    const cotizadoHistoricoConservado=e.tipo==='precio_especial'&&cotizado_a===cotizadoOriginal&&precio===Number(e.precio);
+    if(cotizado_a!==null&&(!Number.isFinite(cotizado_a)||cotizado_a<precio)&&!cotizadoHistoricoConservado){
       toast('Cotizado a debe ser mayor o igual al precio.');return;
     }
     const nuevo={entity,entityTipo,cantidad_enviada,moneda,precio,
@@ -426,7 +425,7 @@ function openEnvioEditModal(id,onSaved){
       destinatario_nombre:entregas[0]?.destinatario_nombre||'',
       ganancias_adicionales,
       cotizado_a,ganancia,divisa_ganancia,forma_ganancia:formaGanancia,fecha_hora:new Date(fechaVal).getTime(),nota,
-      descuenta_ahora:e.tipo==='precio_especial'?1:descuentaAhoraSel};
+      descuenta_ahora:descuentaAhoraSel};
     confirmDialog('¿Guardar los cambios de este envío? Se actualizarán las entregas, sus deudas y las ganancias del balance.',()=>{
       closeModal();if(guardarEdicionEnvio(e,nuevo)===false)return;toast('Envío actualizado');onSaved&&onSaved();
     },{okLabel:'Guardar',cancelLabel:'Cancelar',danger:false});
@@ -463,7 +462,7 @@ function guardarEdicionEnvio(e,nuevo){
     destinatario_id:nuevo.entregas[0]?.destinatario_id??null,
     destinatario_nombre:nuevo.entregas[0]?.destinatario_nombre||''
   });
-  if(e.tipo!=='precio_especial')e.descuenta_ahora=nuevo.descuenta_ahora?1:0;
+  e.descuenta_ahora=nuevo.descuenta_ahora?1:0;
 
   if(envioDescuentaAhora(e)){
     // Pasar a «Descontar ahora: Sí» elimina las deudas: si alguna estaba

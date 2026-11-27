@@ -3,7 +3,7 @@
  * ---------------------------------------------------------------------- */
 const TITLES = {
   panel:'Panel', busqueda:'Buscar', clientes:'Clientes', envio:'Nuevo envío', trabajadores:'Trabajadores',
-  'precio-especial':'Precio especial', historial:'Historial de envíos',
+  historial:'Historial de envíos',
   operaciones:'Compra', gastos:'Gastos', 'in-out':'In/Out',
   transferencias:'Transferencias Internas', balance:'Balance', respaldos:'Respaldos', deudas:'Deudas', ajustes:'Ajustes', entregas:'Entregas'
 };
@@ -17,6 +17,13 @@ function parseHash(){
     const canonical=`#/operaciones${rest.length?'/'+rest.join('/') : ''}`;
     try{history.replaceState(history.state||{},'',location.pathname+location.search+canonical);}catch(e){}
     view='operaciones';
+  }
+  // Los enlaces antiguos de Precio especial vuelven al historial; el formulario fue retirado.
+  if(view==='precio-especial'){
+    const canonical='#/historial';
+    try{history.replaceState(history.state||{},'',location.pathname+location.search+canonical);}catch(e){location.hash=canonical;}
+    view='historial';
+    rest=[];
   }
   return {view: view || 'clientes', param: rest.join('/')};
 }
@@ -63,7 +70,6 @@ function route(){
       renderEnvioClienteForm(content, m ? Number(m[1]) : null);
       break;
     }
-    case 'precio-especial': renderPrecioEspecialForm(content); break;
     case 'trabajadores': renderTrabajadoresList(content); break;
     case 'trabajador-detalle': renderTrabajadorDetalle(content, Number(param)); break;
     case 'envio-trabajador': renderEnvioTrabajadorForm(content, Number(param)); break;

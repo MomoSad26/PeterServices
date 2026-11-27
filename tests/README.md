@@ -29,7 +29,9 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
   2→1 y 1→0; normalización de un solo destinatario al abrir edición; avisos
   no bloqueantes por exceso o cantidad sin asignar; importes negativos visibles;
   balances, deudas, pagos y WhatsApp independientes por destinatario, también
-  para deudas antiguas sin identificador del split. Precio especial mantiene su lógica independiente.
+  para deudas antiguas sin identificador del split. Los envíos históricos del
+  antiguo Precio especial conservan sus importes, aparecen como envíos normales
+  y se duplican mediante el formulario normal; los enlaces antiguos redirigen al Historial.
 - Deudas: edición restringida a registros manuales pendientes en «Me deben» y
   «Pagar a», incluidos los agrupados por comprador; las automáticas y cerradas
   no ofrecen Editar. También se comprueban cobro, eliminación y Deshacer.

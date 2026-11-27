@@ -43,7 +43,7 @@ El impacto indica la consecuencia típica de una regresión, no una prioridad pa
 | Navegación | `js/router.js`, `js/interfaz.js` | cambien rutas, overlays, modales o Atrás | Alto: acceso y estado de pantallas |
 | Clientes y trabajadores | `js/clientes.js`, `js/trabajadores.js` | cambien fichas, listados o formularios | Alto: referencias históricas |
 | Contactos y teléfonos | `js/contactos.js`, `android/app/src/main/java/com/peterservices/remesas/MainActivity.java`, `android/app/src/main/AndroidManifest.xml`, formularios en `js/clientes.js`, `js/trabajadores.js` y `js/entregas.js` | cambien permiso de agenda, selector nativo, normalización, campos o callback | Alto: lectura de agenda protegida por `READ_CONTACTS`; solo se presenta y selecciona un número para rellenar el campo |
-| Envíos | `js/envios.js`, `js/precio-especial.js` | cambien formularios o reglas de creación | Crítico: saldos, deudas e historial |
+| Envíos | `js/envios.js`, `js/historial.js` | cambien formularios, reparto, edición o reglas de creación | Crítico: saldos, deudas e historial |
 | Entregas y compradores | `js/entregas.js` | cambien destinatarios, mensajeros o compradores | Alto: contactos y referencias históricas |
 | Transferencias internas | `js/transferencias.js` | cambien movimientos entre divisas | Crítico: balance de origen/destino, historial por divisa y reversión |
 | Ventas y compradores | `js/ventas.js`, `js/entregas.js` | cambien ventas o asociación de compradores | Crítico: snapshot de contacto, deuda vinculada, búsqueda y balance |

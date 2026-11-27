@@ -11,6 +11,12 @@ function tomarDuplicadoEnvio(tipo){
   return d && d.tipo===tipo ? d.envio : null;
 }
 
+// Clasifica el titular del envío por su relación persistida, también para
+// registros históricos cuyo campo tipo ya no se utiliza en la interfaz.
+function envioEsDeTrabajador(e){
+  return !!e && (e.tipo==='trabajador' || (e.trabajador_id!==undefined && e.trabajador_id!==null));
+}
+
 function envioFormHtml(opts){
   const p = opts.prefill || null;
   const val = (v)=> (v===null || v===undefined) ? '' : escapeHtml(String(v));
@@ -237,7 +243,7 @@ function entregasEnvioHtml(pref,inicial){
   const cantidad=Array.isArray(inicial)?inicial.length:0;
   return `<div id="${pref}-entregas-list"></div><button type="button" class="btn btn-outline btn-block" id="${pref}-add-entrega">${textoBotonAgregarDestinatario(cantidad)}</button><div class="hint" id="${pref}-reparto-notice" aria-live="polite" hidden></div>`;
 }
-function wireEntregasEnvio(pref,inicial,{repartoActivo=true}={}){
+function wireEntregasEnvio(pref,inicial){
   let splits=(Array.isArray(inicial)?inicial:[]).map(x=>({...x,id:x.id||nuevoIdEntregaEnvio()}));
   const list=document.getElementById(`${pref}-entregas-list`);
   const cantidadGlobalEl=document.getElementById(`${pref}-cantidad-entregar`);
@@ -245,13 +251,10 @@ function wireEntregasEnvio(pref,inicial,{repartoActivo=true}={}){
   function actualizarAviso(){
     const aviso=document.getElementById(`${pref}-reparto-notice`);
     if(!aviso)return;
-    aviso.textContent=repartoActivo
-      ? resumenRepartoEnvio(splits,cantidadGlobalEl?.value??'',divisaGlobalEl?.value??'')
-      : '';
+    aviso.textContent=resumenRepartoEnvio(splits,cantidadGlobalEl?.value??'',divisaGlobalEl?.value??'');
     aviso.hidden=!aviso.textContent;
   }
   function recalcularPosteriores(indice){
-    if(!repartoActivo){actualizarAviso();return;}
     for(let j=indice+1;j<splits.length;j++){
       const cantidad=cantidadInicialSplitEnvio(cantidadGlobalEl?.value??'',divisaGlobalEl?.value??'',splits.slice(0,j));
       splits[j].cantidad=cantidad;
@@ -291,7 +294,7 @@ function wireEntregasEnvio(pref,inicial,{repartoActivo=true}={}){
       splits.splice(Number(btn.dataset.removeSplit),1);
       // Si al eliminar quedan dos o más, se preservan sin cambios.
       // Si queda exactamente uno, se normaliza a la entrega global.
-      if(repartoActivo&&splits.length===1){
+      if(splits.length===1){
         splits[0].cantidad=cantidadGlobalEl?.value??'';
         splits[0].divisa=divisaGlobalEl?.value??'';
       }
@@ -304,9 +307,7 @@ function wireEntregasEnvio(pref,inicial,{repartoActivo=true}={}){
   document.getElementById(`${pref}-add-entrega`).onclick=()=>{
     const cantidadGlobal=cantidadGlobalEl?.value??'';
     const divisaGlobal=divisaGlobalEl?.value??'';
-    const cantidad=repartoActivo
-      ? cantidadInicialSplitEnvio(cantidadGlobal,divisaGlobal,splits)
-      : cantidadGlobal;
+    const cantidad=cantidadInicialSplitEnvio(cantidadGlobal,divisaGlobal,splits);
     splits.push({id:nuevoIdEntregaEnvio(),destinatario_id:null,destinatario_nombre:'',cantidad,divisa:divisaGlobal});
     render();
   };
@@ -506,8 +507,7 @@ function wireEnvioForm(content, {tipo, getEntity, setEntity, entityRequired, onS
 function showEnvioSummary(envio, entity, onSaved, cantidadEntregaReferencia){
   const splits=obtenerSplitsEnvio(envio), entregas=obtenerEntregasEnvio(envio), extras=obtenerGananciasAdicionalesEnvio(envio);
   const referencia=cantidadEntregaReferencia===null||cantidadEntregaReferencia===undefined?'—':fmtMoney(cantidadEntregaReferencia);
-  const avisoReparto=envio.tipo!=='precio_especial'
-    ? resumenRepartoEnvio(splits,envio.cantidad_entrega_global,envio.divisa_entrega_global) : '';
+  const avisoReparto=resumenRepartoEnvio(splits,envio.cantidad_entrega_global,envio.divisa_entrega_global);
   openModal(`
     <div class="modal-title">Confirme los datos del envío antes de guardar.</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:10px;">

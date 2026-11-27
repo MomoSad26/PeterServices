@@ -117,13 +117,13 @@ function renderTrabajadorDetalle(content, id){
         <button class="btn btn-danger btn-block" id="td-del">Eliminar</button>
       </div>
     </div>
-    ${resumenEnviosHtml(DB.envios.filter(e=>e.trabajador_id===id && (e.tipo==='trabajador' || e.tipo==='precio_especial')))}
+    ${resumenEnviosHtml(DB.envios.filter(e=>envioEsDeTrabajador(e) && e.trabajador_id===id))}
     <button class="btn btn-gold btn-block" id="td-registrar" style="margin-top:16px;">📤 Registrar envío de este trabajador</button>
 
     <h3 style="margin:18px 0 10px;font-size:15px;color:var(--heading);">Últimos envíos</h3>
     <div id="td-envios">
       ${(()=>{
-        const envios = DB.envios.filter(e=>e.tipo==='trabajador' && e.trabajador_id===id).sort((a,b)=>b.fecha_hora-a.fecha_hora).slice(0,10);
+        const envios = DB.envios.filter(e=>envioEsDeTrabajador(e) && e.trabajador_id===id).sort((a,b)=>b.fecha_hora-a.fecha_hora).slice(0,10);
         return envios.length ? envios.map(e=>`
           <div class="list-item" data-eid="${e.id}">
             <div class="avatar">📤</div>

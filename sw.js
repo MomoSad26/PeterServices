@@ -1,4 +1,4 @@
-const CACHE = 'remesas-v48';
+const CACHE = 'remesas-v49';
 const FILES = [
   './',
   './index.html',
@@ -14,7 +14,6 @@ const FILES = [
   './js/envios.js',
   './js/trabajadores.js',
   './js/entregas.js',
-  './js/precio-especial.js',
   './js/paginacion.js',
   './js/historial.js',
   './js/movimientos.js',

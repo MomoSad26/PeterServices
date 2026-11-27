@@ -179,7 +179,7 @@ function renderClienteDetalle(content, id){
   const c = DB.clientes.find(x=>x.id===id);
   if(!c){ content.innerHTML = emptyState('❓','Cliente no encontrado'); return; }
   const enviosTodos = DB.envios
-    .filter(e => (e.tipo==='cliente_directo' || e.tipo==='precio_especial') && e.cliente_id===id)
+    .filter(e => !envioEsDeTrabajador(e) && e.cliente_id===id)
     .sort((a,b)=>b.fecha_hora-a.fecha_hora);
   const envios = enviosTodos.slice(0,10);
 
@@ -209,7 +209,7 @@ function renderClienteDetalle(content, id){
     <div id="cd-envios">
       ${envios.length ? envios.map(e=>`
         <div class="list-item" data-eid="${e.id}">
-          <div class="avatar">${e.tipo==='precio_especial'?'⭐':'📤'}</div>
+          <div class="avatar">📤</div>
           <div class="li-main">
             <div class="li-title">${fmtDateShort(e.fecha_hora)} · ${fmtMoney(e.cantidad_enviada)} ${escapeHtml(e.moneda)}</div>
             <div class="li-sub">Ganancia: ${fmtMoney(envioGananciaMostrada(e))} ${escapeDivisa(e.divisa_ganancia)}</div>

@@ -194,6 +194,127 @@ function pruebasEstaticas(){
     check(mensajeDe(await ultimoEnlace())===`Hola Carlos Prueba,\nSu envío de 100 USD fue entregado.\nCantidad: 8,200 ${D1}\nRecibe: Damicela Prueba\nFecha ${fecha}\nMuchas gracias por confiar en nosotros.`,
       'el mensaje al cliente incluye «Recibe:» con el destinatario: '+JSON.stringify(mensajeDe(await ultimoEnlace())));
 
+    seccion('5a. Reparto automático, cascada, divisas y eliminación');
+    await ir('#/envio/cliente/' + cid);
+    await escribir('#ef-cantidad-entregar','200'); await escribir('#ef-divisa-entrega',D1);
+    await clic('#ef-add-entrega',200);
+    check(await p.locator('#ef-entregas-list [data-cant-split="0"]').inputValue()==='200',
+      'el primer destinatario recibe la cantidad global completa');
+    await escribir('#ef-entregas-list [data-cant-split="0"]','50');
+    await clic('#ef-add-entrega',200);
+    check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='150',
+      'el segundo destinatario recibe el remanente: 200 − 50 = 150');
+    await escribir('#ef-entregas-list [data-div-split="1"]',D2);
+    await clic('#ef-add-entrega',200);
+    check(await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='150',
+      'una entrega anterior en otra divisa no se resta del remanente global');
+    await escribir('#ef-entregas-list [data-cant-split="0"]','100');
+    check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='100' &&
+      await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='100',
+      'editar una cantidad recalcula todos los destinatarios posteriores, sin mezclar divisas');
+    await escribir('#ef-entregas-list [data-div-split="0"]',D2);
+    check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='200' &&
+      await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='200',
+      'cambiar solo la divisa también dispara la cascada');
+    await clic('#ef-entregas-list [data-remove-split="1"]',200);
+    check(await p.locator('#ef-entregas-list .card').count()===2 &&
+      await p.locator('#ef-entregas-list [data-cant-split="0"]').inputValue()==='100' &&
+      await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='200',
+      'al eliminar un destinatario y quedar dos, los restantes conservan sus valores');
+    await clic('#ef-entregas-list [data-remove-split="1"]',200);
+    check(await p.locator('#ef-entregas-list .card').count()===1 &&
+      await p.locator('#ef-entregas-list [data-cant-split="0"]').inputValue()==='200' &&
+      await p.locator('#ef-entregas-list [data-div-split="0"]').inputValue()===D1,
+      'al quedar un solo destinatario tras eliminar, toma cantidad y divisa globales');
+    await clic('#ef-entregas-list [data-remove-split="0"]',200);
+    check(await p.locator('#ef-entregas-list .card').count()===0,
+      'al eliminar el último destinatario se vuelve a entrega global');
+
+    seccion('5a.1 Recalcular sobreescribe valores posteriores y respeta cambios globales');
+    await ir('#/envio/cliente/' + cid);
+    await escribir('#ef-cantidad-entregar','200'); await escribir('#ef-divisa-entrega',D1);
+    await clic('#ef-add-entrega',150); await escribir('#ef-entregas-list [data-cant-split="0"]','50');
+    await clic('#ef-add-entrega',150); await escribir('#ef-entregas-list [data-cant-split="1"]','30');
+    await clic('#ef-add-entrega',150);
+    check(await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='120',
+      'el tercer destinatario se calcula con las dos entregas anteriores');
+    await escribir('#ef-entregas-list [data-cant-split="0"]','120');
+    check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='80' &&
+      await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='0',
+      'editar el primero reemplaza los valores manuales de todos los posteriores');
+    await escribir('#ef-cantidad-entregar','300');
+    check(await p.locator('#ef-entregas-list [data-cant-split="0"]').inputValue()==='120' &&
+      await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='80' &&
+      await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='0',
+      'cambiar la cantidad global no altera destinatarios ya creados');
+    await clic('#ef-add-entrega',150);
+    check(await p.locator('#ef-entregas-list [data-cant-split="3"]').inputValue()==='100',
+      'el siguiente destinatario utiliza la nueva global de 300 y las cantidades existentes');
+    await clic('#ef-entregas-list [data-remove-split="1"]',150);
+    check(await p.locator('#ef-entregas-list .card').count()===3 &&
+      await p.locator('#ef-entregas-list [data-cant-split="0"]').inputValue()==='120' &&
+      await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='0' &&
+      await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='100',
+      'eliminar un destinatario intermedio con tres restantes no recalcula los valores');
+    await clic('#ef-entregas-list [data-remove-split="1"]',150);
+    await clic('#ef-entregas-list [data-remove-split="1"]',150);
+    check(await p.locator('#ef-entregas-list .card').count()===1 &&
+      await p.locator('#ef-entregas-list [data-cant-split="0"]').inputValue()==='300' &&
+      await p.locator('#ef-entregas-list [data-div-split="0"]').inputValue()===D1,
+      'al pasar de dos destinatarios a uno, el único restante se normaliza al global actualizado');
+    await clic('#ef-entregas-list [data-remove-split="0"]',150);
+
+    seccion('5a.2 Avisos no bloqueantes y resultado negativo visible');
+    await ir('#/envio/cliente/' + cid);
+    await escribir('#ef-cantidad-entregar','100'); await escribir('#ef-divisa-entrega',D1);
+    await clic('#ef-add-entrega',150); await escribir('#ef-entregas-list [data-cant-split="0"]','80');
+    await clic('#ef-add-entrega',150);
+    check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='20',
+      'el remanente positivo se muestra al agregar el segundo destinatario');
+    await escribir('#ef-entregas-list [data-cant-split="1"]','50');
+    check((await texto('#ef-reparto-notice')).includes('supera') &&
+      (await texto('#ef-reparto-notice')).includes('30') && !(await p.locator('#ef-revisar').isDisabled()),
+      'la suma que supera el global muestra la diferencia exacta y no bloquea revisar/guardar');
+    await clic('#ef-revisar',250);
+    check((await texto('.modal-backdrop .card')).includes('supera') &&
+      await visible('#es-confirmar'),
+      'la advertencia de exceso también aparece en el resumen y permite confirmar');
+    await clic('#es-volver',200);
+    await escribir('#ef-entregas-list [data-cant-split="1"]','10');
+    check((await texto('#ef-reparto-notice')).includes('90') &&
+      (await texto('#ef-reparto-notice')).includes('sin asignar') &&
+      !(await p.locator('#ef-revisar').isDisabled()),
+      'la suma inferior muestra el monto exacto sin asignar y no bloquea guardar');
+    await escribir('#ef-entregas-list [data-cant-split="0"]','150');
+    await clic('#ef-add-entrega',150);
+    check(await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='-60',
+      'si el remanente es negativo, se muestra el valor negativo sin bloquear la creación del destinatario');
+    await ir('#/panel');
+
+    seccion('5a.3 Un envío existente con un destinatario se normaliza al abrir edición');
+    const envioUnicoNormalizar=await p.evaluate(({clienteId,globalDivisa,otraDivisa})=>{
+      const e={id:nextId('envios'),tipo:'cliente_directo',cliente_id:clienteId,trabajador_id:null,
+        cantidad_enviada:10,moneda:'USD',precio:1,cotizado_a:null,ganancia:1,divisa_ganancia:otraDivisa,
+        forma_ganancia:'Efectivo',fecha_hora:Date.now(),nota:'Prueba normalización un split',descuenta_ahora:0,
+        cantidad_entrega_global:200,divisa_entrega_global:globalDivisa,
+        entregas:[{id:'split-normalizar-unico',destinatario_id:null,destinatario_nombre:'Destino único',
+          cantidad:75,divisa:otraDivisa}],cantidad_pagada:75,divisa_entrega:otraDivisa,
+        destinatario_id:null,destinatario_nombre:'',ganancias_adicionales:[]};
+      DB.envios.push(e);return {id:e.id};
+    },{clienteId:cid,globalDivisa:D1,otraDivisa:D2});
+    await p.evaluate(id=>openEnvioEditModal(id),envioUnicoNormalizar.id); await espera(300);
+    check(await p.locator('#ee-entregas-list [data-cant-split="0"]').inputValue()==='200' &&
+      await p.locator('#ee-entregas-list [data-div-split="0"]').inputValue()===D1,
+      'al abrir edición, un único destinatario muestra el global aunque el valor guardado fuera distinto');
+    await clic('#ee-cancel',200);
+    const normalizacionSinMutar=await p.evaluate(id=>{
+      const e=DB.envios.find(x=>x.id===id);
+      return !!e&&e.entregas[0].cantidad===75&&e.entregas[0].divisa!==e.divisa_entrega_global;
+    },envioUnicoNormalizar.id);
+    check(normalizacionSinMutar,'cancelar la edición no modifica el envío guardado durante la normalización visual');
+    await p.evaluate(id=>{DB.envios=DB.envios.filter(e=>e.id!==id);save();route();},envioUnicoNormalizar.id);
+    await espera(250);
+
     seccion('5b. Envío con dos destinatarios y ganancia adicional');
     const extra = await p.evaluate(()=>{
       const d={id:nextId('destinatarios'),nombre:'Lia Destino',nombre_completo:'Lia Destino Prueba',
@@ -227,9 +348,9 @@ function pruebasEstaticas(){
     const idDami=await p.evaluate(()=>DB.destinatarios.find(d=>d.nombre==='Dami').id);
     await clic('#ef-entregas-list [data-pick-split="0"]'); await clic(`#sel-ent-list [data-pick="${idDami}"]`,350);
     await clic('#ef-add-entrega',250);
-    check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='15' &&
+    check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='-85' &&
       await p.locator('#ef-entregas-list [data-div-split="1"]').inputValue()===D1,
-      'el segundo split copia los valores globales, no los del primer split editado');
+      'el segundo split muestra el remanente negativo (15 − 100) y conserva la divisa global');
     await escribir('#ef-entregas-list [data-cant-split="1"]','200');
     await escribir('#ef-entregas-list [data-div-split="1"]',D2);
     await clic('#ef-entregas-list [data-pick-split="1"]');

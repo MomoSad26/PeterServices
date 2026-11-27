@@ -267,6 +267,7 @@ function pruebasEstaticas(){
     seccion('5a.2 Avisos no bloqueantes y resultado negativo visible');
     await ir('#/envio/cliente/' + cid);
     await escribir('#ef-cantidad-entregar','100'); await escribir('#ef-divisa-entrega',D1);
+    await escribir('#ef-cantidad','10'); await escribir('#ef-precio','1'); await escribir('#ef-ganancia','1'); await escribir('#ef-divisa-ganancia',D2);
     await clic('#ef-add-entrega',150); await escribir('#ef-entregas-list [data-cant-split="0"]','80');
     await clic('#ef-add-entrega',150);
     check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='20',
@@ -285,9 +286,12 @@ function pruebasEstaticas(){
       (await texto('#ef-reparto-notice')).includes('sin asignar') &&
       !(await p.locator('#ef-revisar').isDisabled()),
       'la suma inferior muestra el monto exacto sin asignar y no bloquea guardar');
+    await clic('#ef-entregas-list [data-remove-split="1"]',150);
+    check(await p.locator('#ef-entregas-list [data-cant-split="0"]').inputValue()==='100',
+      'al quitar el segundo split, el único restante vuelve al global antes de continuar');
     await escribir('#ef-entregas-list [data-cant-split="0"]','150');
     await clic('#ef-add-entrega',150);
-    check(await p.locator('#ef-entregas-list [data-cant-split="2"]').inputValue()==='-60',
+    check(await p.locator('#ef-entregas-list [data-cant-split="1"]').inputValue()==='-50',
       'si el remanente es negativo, se muestra el valor negativo sin bloquear la creación del destinatario');
     await ir('#/panel');
 

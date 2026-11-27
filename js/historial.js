@@ -383,6 +383,7 @@ function openEnvioEditModal(id,onSaved){
       const cantidad=Number(cantidadEl.value||0),precio=Number(precioEl.value||0);
       referenciaEl.value=(cantidad>0&&precio>0)?round2(cantidad*precio):'';
     }
+    getEntregas.actualizarAviso?.();
     if(e.tipo!=='precio_especial'&&!gananciaTouched){
       const cotRaw=cotizadoEl.value.trim();
       if(cotRaw!=='')gananciaEl.value=round2(Number(cantidadEl.value||0)*(Number(cotRaw)-Number(precioEl.value||0)));

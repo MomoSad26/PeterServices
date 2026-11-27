@@ -60,7 +60,7 @@ function envioFormHtml(opts){
 
     <label class="field-label">Destinatarios (splits de entrega, opcionales)</label>
     ${entregasEnvioHtml('ef', p ? obtenerSplitsEnvio(p) : [])}
-    <div class="hint">Puede guardar sin destinatarios. Al agregar uno, se copian la cantidad y la divisa globales actuales; después cada split conserva sus propios valores.</div>
+    <div class="hint">Puede guardar sin destinatarios. Cada nuevo destinatario se precarga con lo que queda de la cantidad global, descontando solo las entregas anteriores en la misma divisa. Al editar una entrega se recalculan las posteriores.</div>
 
     <label class="field-label">Cotizado a</label>
     <input type="number" inputmode="decimal" step="0.01" id="ef-cotizado" placeholder="Opcional" value="${val(p?.cotizado_a)}">
@@ -205,36 +205,109 @@ function envioTieneDivisa(e,nombre){
 function textoBotonAgregarDestinatario(cantidad){
   return cantidad>0 ? '+ Agregar otro destinatario' : '+ Agregar destinatario';
 }
+function cantidadInicialSplitEnvio(cantidadGlobal,divisaGlobal,anteriores){
+  const raw=cantidadGlobal===null||cantidadGlobal===undefined?'':String(cantidadGlobal).trim();
+  if(raw==='')return '';
+  const global=Number(raw);
+  if(!Number.isFinite(global))return '';
+  const asignado=(Array.isArray(anteriores)?anteriores:[]).reduce((total,x)=>{
+    if(String(x?.divisa||'')!==String(divisaGlobal||''))return total;
+    const cantidad=x?.cantidad===null||x?.cantidad===undefined||x?.cantidad===''?0:Number(x.cantidad);
+    return total+(Number.isFinite(cantidad)?cantidad:0);
+  },0);
+  return round2(global-asignado);
+}
+function resumenRepartoEnvio(splits,cantidadGlobal,divisaGlobal){
+  const raw=cantidadGlobal===null||cantidadGlobal===undefined?'':String(cantidadGlobal).trim();
+  if(!splits?.length||raw===''||!divisaGlobal)return '';
+  const global=Number(raw);
+  if(!Number.isFinite(global))return '';
+  // No se suman divisas distintas: sin una tasa de conversión no son comparables.
+  const total=round2(splits.reduce((s,x)=>{
+    if(String(x?.divisa||'')!==String(divisaGlobal))return s;
+    const cantidad=x?.cantidad===null||x?.cantidad===undefined||x?.cantidad===''?0:Number(x.cantidad);
+    return s+(Number.isFinite(cantidad)?cantidad:0);
+  },0));
+  const divisa=nombreDivisaVisible(divisaGlobal)||divisaGlobal;
+  if(total>global)return `⚠️ La suma de entregas (${fmtMoney(total)} ${divisa}) supera la cantidad global (${fmtMoney(global)} ${divisa}) por ${fmtMoney(total-global)} ${divisa}. Se permite guardar.`;
+  if(total<global)return `ℹ️ Quedan ${fmtMoney(global-total)} ${divisa} sin asignar. Se permite guardar.`;
+  return '';
+}
 function entregasEnvioHtml(pref,inicial){
   const cantidad=Array.isArray(inicial)?inicial.length:0;
-  return `<div id="${pref}-entregas-list"></div><button type="button" class="btn btn-outline btn-block" id="${pref}-add-entrega">${textoBotonAgregarDestinatario(cantidad)}</button>`;
+  return `<div id="${pref}-entregas-list"></div><button type="button" class="btn btn-outline btn-block" id="${pref}-add-entrega">${textoBotonAgregarDestinatario(cantidad)}</button><div class="hint" id="${pref}-reparto-notice" aria-live="polite" hidden></div>`;
 }
-function wireEntregasEnvio(pref,inicial){
+function wireEntregasEnvio(pref,inicial,{repartoActivo=true}={}){
   let splits=(Array.isArray(inicial)?inicial:[]).map(x=>({...x,id:x.id||nuevoIdEntregaEnvio()}));
   const list=document.getElementById(`${pref}-entregas-list`);
+  const cantidadGlobalEl=document.getElementById(`${pref}-cantidad-entregar`);
+  const divisaGlobalEl=document.getElementById(`${pref}-divisa-entrega`);
+  function actualizarAviso(){
+    const aviso=document.getElementById(`${pref}-reparto-notice`);
+    if(!aviso)return;
+    aviso.textContent=repartoActivo
+      ? resumenRepartoEnvio(splits,cantidadGlobalEl?.value??'',divisaGlobalEl?.value??'')
+      : '';
+    aviso.hidden=!aviso.textContent;
+  }
+  function recalcularPosteriores(indice){
+    if(!repartoActivo){actualizarAviso();return;}
+    for(let j=indice+1;j<splits.length;j++){
+      const cantidad=cantidadInicialSplitEnvio(cantidadGlobalEl?.value??'',divisaGlobalEl?.value??'',splits.slice(0,j));
+      splits[j].cantidad=cantidad;
+      const campo=list.querySelector(`[data-cant-split="${j}"]`);
+      if(campo)campo.value=cantidad===''?'':String(cantidad);
+    }
+    actualizarAviso();
+  }
   function render(){
     list.innerHTML=splits.map((x,i)=>`<div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:10px;margin:8px 0;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><strong style="font-size:13px;">Destinatario ${i+1}</strong>
       <button type="button" class="btn btn-ghost btn-sm" data-remove-split="${i}">🗑️</button></div>
       <button type="button" class="picker" data-pick-split="${i}" style="width:100%;margin:8px 0;">${escapeHtml(x.destinatario_nombre||'Opcional — seleccionar destinatario')}</button>
-      <div class="two-col"><input type="number" inputmode="decimal" min="0.01" step="0.01" data-cant-split="${i}" placeholder="Cantidad *" value="${escapeHtml(String(x.cantidad??''))}">
+      <div class="two-col"><input type="number" inputmode="decimal" step="0.01" data-cant-split="${i}" placeholder="Cantidad *" value="${escapeHtml(String(x.cantidad??''))}">
       <select class="picker" data-div-split="${i}">${divisaOptionsHtml(x.divisa||'')}</select></div></div>`).join('');
     list.querySelectorAll('[data-div-split]').forEach(el=>bindAddOnSelect(el,addDivisa,divisaOptionsHtml));
-    list.querySelectorAll('[data-cant-split]').forEach(el=>el.oninput=()=>{splits[Number(el.dataset.cantSplit)].cantidad=el.value;});
-    list.querySelectorAll('[data-div-split]').forEach(el=>el.onchange=()=>{splits[Number(el.dataset.divSplit)].divisa=el.value;});
+    list.querySelectorAll('[data-cant-split]').forEach(el=>el.oninput=()=>{
+      const i=Number(el.dataset.cantSplit);
+      splits[i].cantidad=el.value;
+      recalcularPosteriores(i);
+    });
+    list.querySelectorAll('[data-div-split]').forEach(el=>el.onchange=()=>{
+      const i=Number(el.dataset.divSplit);
+      splits[i].divisa=el.value;
+      recalcularPosteriores(i);
+    });
     list.querySelectorAll('[data-pick-split]').forEach(btn=>btn.onclick=()=>openSelectorEntrega('destinatarios',d=>{
       if(!d)return;const x=splits[Number(btn.dataset.pickSplit)];x.destinatario_id=d.id;x.destinatario_nombre=d.nombre;render();
     }));
-    list.querySelectorAll('[data-remove-split]').forEach(btn=>btn.onclick=()=>{splits.splice(Number(btn.dataset.removeSplit),1);render();});
+    list.querySelectorAll('[data-remove-split]').forEach(btn=>btn.onclick=()=>{
+      splits.splice(Number(btn.dataset.removeSplit),1);
+      // Si al eliminar quedan dos o más, se preservan sin cambios.
+      // Si queda exactamente uno, se normaliza a la entrega global.
+      if(repartoActivo&&splits.length===1){
+        splits[0].cantidad=cantidadGlobalEl?.value??'';
+        splits[0].divisa=divisaGlobalEl?.value??'';
+      }
+      render();
+    });
     const boton=document.getElementById(`${pref}-add-entrega`);
     if(boton)boton.textContent=textoBotonAgregarDestinatario(splits.length);
+    actualizarAviso();
   }
   document.getElementById(`${pref}-add-entrega`).onclick=()=>{
-    const cantidadGlobal=document.getElementById(`${pref}-cantidad-entregar`)?.value??'';
-    const divisaGlobal=document.getElementById(`${pref}-divisa-entrega`)?.value??'';
-    splits.push({id:nuevoIdEntregaEnvio(),destinatario_id:null,destinatario_nombre:'',cantidad:cantidadGlobal,divisa:divisaGlobal});
+    const cantidadGlobal=cantidadGlobalEl?.value??'';
+    const divisaGlobal=divisaGlobalEl?.value??'';
+    const cantidad=repartoActivo
+      ? cantidadInicialSplitEnvio(cantidadGlobal,divisaGlobal,splits)
+      : cantidadGlobal;
+    splits.push({id:nuevoIdEntregaEnvio(),destinatario_id:null,destinatario_nombre:'',cantidad,divisa:divisaGlobal});
     render();
   };
+  // Cambiar la plantilla solo actualiza el aviso; no modifica splits existentes.
+  cantidadGlobalEl?.addEventListener('input',actualizarAviso);
+  cantidadGlobalEl?.addEventListener('change',actualizarAviso);
+  divisaGlobalEl?.addEventListener('change',actualizarAviso);
   render();
   return ()=>splits.map(x=>({...x,cantidad:Number(x.cantidad),divisa:String(x.divisa||'')}));
 }
@@ -421,6 +494,8 @@ function wireEnvioForm(content, {tipo, getEntity, setEntity, entityRequired, onS
 function showEnvioSummary(envio, entity, onSaved, cantidadEntregaReferencia){
   const splits=obtenerSplitsEnvio(envio), entregas=obtenerEntregasEnvio(envio), extras=obtenerGananciasAdicionalesEnvio(envio);
   const referencia=cantidadEntregaReferencia===null||cantidadEntregaReferencia===undefined?'—':fmtMoney(cantidadEntregaReferencia);
+  const avisoReparto=envio.tipo!=='precio_especial'
+    ? resumenRepartoEnvio(splits,envio.cantidad_entrega_global,envio.divisa_entrega_global) : '';
   openModal(`
     <div class="modal-title">Confirme los datos del envío antes de guardar.</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:10px;">
@@ -432,7 +507,8 @@ function showEnvioSummary(envio, entity, onSaved, cantidadEntregaReferencia){
       ${splits.length
         ? `<div class="sumrow"><span class="k">Cantidad a entregar (plantilla)</span><span class="v">${referencia} ${escapeDivisa(envio.divisa_entrega_global)}</span></div>
           <div style="font-weight:800;margin:10px 0 4px;">Destinatarios</div>
-          ${splits.map((x,i)=>`<div class="sumrow"><span class="k">${i+1}. ${escapeHtml(x.destinatario_nombre||'Destinatario opcional')}</span><span class="v">${fmtMoney(x.cantidad)} ${escapeDivisa(x.divisa)}</span></div>`).join('')}`
+          ${splits.map((x,i)=>`<div class="sumrow"><span class="k">${i+1}. ${escapeHtml(x.destinatario_nombre||'Destinatario opcional')}</span><span class="v">${fmtMoney(x.cantidad)} ${escapeDivisa(x.divisa)}</span></div>`).join('')}
+          ${avisoReparto?`<div class="hint" style="margin-top:8px;">${escapeHtml(avisoReparto)}</div>`:''}`
         : `<div class="sumrow"><span class="k">Entrega</span><span class="v">${fmtMoney(envio.cantidad_entrega_global)} ${escapeDivisa(envio.divisa_entrega_global)}</span></div>`}
       <div class="sumrow"><span class="k">Cotizado a</span><span class="v">${envio.cotizado_a!==null?fmtMoney(envio.cotizado_a):'—'}</span></div>
       <div style="font-weight:800;margin:10px 0 4px;">Ganancia principal</div>

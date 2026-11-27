@@ -319,6 +319,18 @@ function pruebasEstaticas(){
     await p.evaluate(id=>{DB.envios=DB.envios.filter(e=>e.id!==id);save();route();},envioUnicoNormalizar.id);
     await espera(250);
 
+    seccion('5a.4 Precio especial conserva la edición independiente de entregas');
+    await ir('#/precio-especial');
+    await clic('#pe-add-entrega',150);
+    await escribir('#pe-entregas-list [data-cant-split="0"]','50');
+    await escribir('#pe-entregas-list [data-div-split="0"]',D1);
+    await clic('#pe-add-entrega',150);
+    await escribir('#pe-entregas-list [data-cant-split="1"]','40');
+    await escribir('#pe-entregas-list [data-cant-split="0"]','60');
+    check(await p.locator('#pe-entregas-list [data-cant-split="1"]').inputValue()==='40',
+      'editar una entrega en Precio especial no dispara cascada ni cambia otra entrega');
+    await ir('#/panel');
+
     seccion('5b. Envío con dos destinatarios y ganancia adicional');
     const extra = await p.evaluate(()=>{
       const d={id:nextId('destinatarios'),nombre:'Lia Destino',nombre_completo:'Lia Destino Prueba',

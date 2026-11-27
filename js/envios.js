@@ -273,10 +273,16 @@ function wireEntregasEnvio(pref,inicial,{repartoActivo=true}={}){
       splits[i].cantidad=el.value;
       recalcularPosteriores(i);
     });
-    list.querySelectorAll('[data-div-split]').forEach(el=>el.onchange=()=>{
-      const i=Number(el.dataset.divSplit);
-      splits[i].divisa=el.value;
-      recalcularPosteriores(i);
+    list.querySelectorAll('[data-div-split]').forEach(el=>{
+      const cambioDivisa=()=>{
+        if(el.value==='__add__')return;
+        const i=Number(el.dataset.divSplit);
+        splits[i].divisa=el.value;
+        recalcularPosteriores(i);
+      };
+      el.addEventListener('change',cambioDivisa);
+      // bindAddOnSelect emite este evento cuando se crea una divisa nueva.
+      el.addEventListener('change-programmatic',cambioDivisa);
     });
     list.querySelectorAll('[data-pick-split]').forEach(btn=>btn.onclick=()=>openSelectorEntrega('destinatarios',d=>{
       if(!d)return;const x=splits[Number(btn.dataset.pickSplit)];x.destinatario_id=d.id;x.destinatario_nombre=d.nombre;render();
@@ -307,7 +313,9 @@ function wireEntregasEnvio(pref,inicial,{repartoActivo=true}={}){
   // Cambiar la plantilla solo actualiza el aviso; no modifica splits existentes.
   cantidadGlobalEl?.addEventListener('input',actualizarAviso);
   cantidadGlobalEl?.addEventListener('change',actualizarAviso);
-  divisaGlobalEl?.addEventListener('change',actualizarAviso);
+  const actualizarAvisoDivisa=()=>{if(divisaGlobalEl?.value!=='__add__')actualizarAviso();};
+  divisaGlobalEl?.addEventListener('change',actualizarAvisoDivisa);
+  divisaGlobalEl?.addEventListener('change-programmatic',actualizarAvisoDivisa);
   render();
   const obtenerSplits=()=>splits.map(x=>({...x,cantidad:Number(x.cantidad),divisa:String(x.divisa||'')}));
   // También se invoca cuando Cantidad enviada × Precio actualiza la global automáticamente.

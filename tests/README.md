@@ -23,10 +23,13 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
 
 - Coherencia de archivos: cada script de `index.html` está en `sw.js` y existe.
 - Todas las rutas del menú abren sin errores de JavaScript; Ajustes es el último menú.
-- Envíos: entrega global sin destinatarios, uno o varios splits, clonación de
-  valores globales, balances y deudas, edición con pagos previos y mensajes
-  de WhatsApp independientes por destinatario, incluso para deudas antiguas
-  que no guardaban el identificador del split.
+- Envíos: entrega global sin destinatarios; primer split igual al global y
+  siguientes con remanente por divisa; recálculo en cascada al editar cantidad
+  o divisa; cambio de global sin alterar splits existentes; eliminación 3→2,
+  2→1 y 1→0; normalización de un solo destinatario al abrir edición; avisos
+  no bloqueantes por exceso o cantidad sin asignar; importes negativos visibles;
+  balances, deudas, pagos y WhatsApp independientes por destinatario, también
+  para deudas antiguas sin identificador del split.
 - Deudas: edición restringida a registros manuales pendientes en «Me deben» y
   «Pagar a», incluidos los agrupados por comprador; las automáticas y cerradas
   no ofrecen Editar. También se comprueban cobro, eliminación y Deshacer.

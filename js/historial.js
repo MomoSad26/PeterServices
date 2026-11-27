@@ -312,7 +312,7 @@ function openEnvioEditModal(id,onSaved){
 
     <label class="field-label">Destinatarios (splits de entrega, opcionales)</label>
     ${entregasEnvioHtml('ee',splitsIniciales)}
-    <div class="hint">Los nuevos destinatarios muestran la cantidad global restante. Al editar la cantidad o divisa de uno, se recalculan los posteriores; el global no cambia los splits existentes por sí solo.</div>
+    <div class="hint">${e.tipo==='precio_especial'?'Cada entrega conserva sus valores; no se aplica el reparto automático.':'Los nuevos destinatarios muestran la cantidad global restante. Al editar la cantidad o divisa de uno, se recalculan los posteriores; el global no cambia los splits existentes por sí solo.'}</div>
 
     <label class="field-label">Cotizado a</label>
     <input type="number" inputmode="decimal" step="0.01" id="ee-cotizado" value="${e.cotizado_a!==null&&e.cotizado_a!==undefined?e.cotizado_a:''}" placeholder="Opcional">

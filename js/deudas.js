@@ -846,7 +846,7 @@ function ofrecerNotificarWhatsApp(envio, fechaEntrega, titulo='✅ Envío marcad
 
 
 function mensajeDeudaManualParaMensajero(d){
-  return ['PAGAR A:',`👤 ${d.persona}`,`💰 ${fmtMoney(d.monto)} ${nombreDivisaVisible(d.divisa)}`].join('\\n');
+  return ['PAGAR A:',`👤 ${d.persona}`,`💰 ${fmtMoney(d.monto)} ${nombreDivisaVisible(d.divisa)}`].join('\n');
 }
 function enviarDeudaManualAMensajero(d,onNotificado){
   if(!d || d.tipo!=='pagar_a' || d.origen!==null || d.estado!=='pendiente') return;

@@ -1,3 +1,9 @@
+## 2026-11-29 — Recargo dominical en «Pagar a» manual
+
+- Las deudas manuales de «Pagar a» pendientes ahora permiten seleccionar y notificar un mensajero desde su detalle. La deuda guarda el ID, nombre y fecha de notificación; WhatsApp prepara el importe y la divisa.
+- Al marcarla como pagada, se descuenta la tarifa base y, si se cumplen las condiciones existentes, el recargo dominical. El total y su desglose quedan en `deuda.tarifa_mensajero`; eliminar la deuda pagada revierte tanto el pago como la tarifa.
+- Las deudas automáticas de compras no se habilitan por este cambio. Caché PWA: `remesas-v51`. Se añadió una regresión de extremo a extremo para notificación, cobro dominical y reversión.
+
 ## 2026-11-29 — Recargo dominical configurable en tarifas de mensajeros
 
 - La ficha de cada mensajero incorpora «Recargo dominical» (100 por defecto) y «Aplica recargo dominical» (desactivado por defecto para mensajeros nuevos y existentes).

@@ -706,7 +706,7 @@ function pruebasEstaticas(){
     const mensajeManualPagar=mensajeDe(await ultimoEnlace());
     check(mensajeManualPagar.includes('PAGAR A:') && mensajeManualPagar.includes('Deuda manual domingo') && mensajeManualPagar.includes('25 '),
       'WhatsApp de Pagar a manual contiene la persona, el importe y la divisa');
-    check(await p.evaluate(id=>{const d=DB.deudas.find(x=>x.id===id);return d?.mensajero_notificado_id===tito.id;},manualDominicalSetup.id),
+    check(await p.evaluate(({deudaId,mensajeroId})=>{const d=DB.deudas.find(x=>x.id===deudaId);return d?.mensajero_notificado_id===mensajeroId;},{deudaId:manualDominicalSetup.id,mensajeroId:tito.id}),
       'Pagar a manual conserva el mensajero notificado en la deuda');
     await p.evaluate(()=>{window.__fechaNowAntesPago=Date.now;Date.now=()=>new Date(2026,10,29,12,0,0,0).getTime();});
     await clic('#dd-cerrar',300);

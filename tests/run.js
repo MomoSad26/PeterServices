@@ -681,9 +681,69 @@ function pruebasEstaticas(){
     check(recargoCasos.cero.estado==='no_aplica' && recargoCasos.cero.total===null,'tarifa base cero: no se descuenta tarifa ni recargo');
     check(recargoCasos.grupo.total===150 && recargoCasos.grupo.recargo===100 && recargoCasos.grupo.segunda==='ya_cobrada',
       'Me deben: una sola tarifa dominical por notificación aunque haya varias deudas');
+
+    seccion('5g. Recargo dominical en «Pagar a» manual');
+    const manualDominicalSetup=await p.evaluate(({mensajeroId,divisa})=>{
+      const key='remesas_recargo_dominical_fecha_corte_v1';
+      const corteAnterior=localStorage.getItem(key);
+      const m=DB.mensajeros.find(x=>x.id===mensajeroId);
+      const original=m?{tarifa:m.tarifa,divisa_descuento:m.divisa_descuento,recargo_dominical:m.recargo_dominical,aplica_recargo_dominical:m.aplica_recargo_dominical}:null;
+      localStorage.setItem(key,String(new Date(2026,10,28,0,0,0,0).getTime()));
+      Object.assign(m,{tarifa:50,divisa_descuento:divisa,recargo_dominical:100,aplica_recargo_dominical:true});
+      const fechaOperacion=new Date(2026,10,29,10,0,0,0).getTime();
+      const d={id:nextId('deudas'),tipo:'pagar_a',persona:'Deuda manual domingo',monto:25,divisa,
+        fecha:fechaOperacion,creado_en:fechaOperacion,afecta_balance:1,estado:'pendiente',fecha_cierre:null,
+        nota:'Prueba manual',origen:null,origen_id:null};
+      DB.deudas.push(d);save();route();
+      return {id:d.id,corteAnterior,original};
+    },{mensajeroId:tito.id,divisa:D1});
+    const saldoAntesPagarManual=await saldo(D1);
+    await ir('#/deudas/pagar_a');
+    await clic('#deudas-list .list-item[data-id="' + manualDominicalSetup.id + '"]',350);
+    check(await visible('#dd-mensajero-btn'),'Pagar a manual permite asignar/notificar un mensajero');
+    await clic('#dd-mensajero-btn',300);
+    await clic('#sel-ent-list [data-pick="' + tito.id + '"]',400);
+    const mensajeManualPagar=mensajeDe(await ultimoEnlace());
+    check(mensajeManualPagar.includes('PAGAR A:') && mensajeManualPagar.includes('Deuda manual domingo') && mensajeManualPagar.includes('25 '),
+      'WhatsApp de Pagar a manual contiene la persona, el importe y la divisa');
+    check(await p.evaluate(id=>{const d=DB.deudas.find(x=>x.id===id);return d?.mensajero_notificado_id===tito.id;},manualDominicalSetup.id),
+      'Pagar a manual conserva el mensajero notificado en la deuda');
+    await p.evaluate(()=>{window.__fechaNowAntesPago=Date.now;Date.now=()=>new Date(2026,10,29,12,0,0,0).getTime();});
+    await clic('#dd-cerrar',300);
+    const confirmacionManualDominical=await texto('.modal-msg');
+    check(confirmacionManualDominical.includes('50 + 100') && confirmacionManualDominical.includes('150'),
+      'la confirmación de Pagar a manual muestra tarifa base + recargo dominical');
+    await clic('#cd-ok',450);
+    await p.evaluate(()=>{if(window.__fechaNowAntesPago)Date.now=window.__fechaNowAntesPago;delete window.__fechaNowAntesPago;});
+    const pagoManualDominical=await p.evaluate(id=>{
+      const d=DB.deudas.find(x=>x.id===id),t=d?.tarifa_mensajero;
+      return {estado:d?.estado,total:t?.monto,base:t?.tarifa_base,recargo:t?.recargo_domingo,domingo:t?.es_domingo};
+    },manualDominicalSetup.id);
+    check(pagoManualDominical.estado==='pagado' && pagoManualDominical.total===150 &&
+      pagoManualDominical.base===50 && pagoManualDominical.recargo===100 && pagoManualDominical.domingo,
+      'al pagar el registro manual se descuentan y guardan 50 de tarifa + 100 de recargo');
+    check(await saldo(D1)===saldoAntesPagarManual-175,
+      'el pago manual descuenta el importe de la deuda y los 150 de tarifa total');
+    await clic('#deudas-tabs .tab[data-v="historial"]',350);
+    await clic('#deudas-list .list-item[data-id="' + manualDominicalSetup.id + '"]',350);
+    await clic('#dd-del',300); await clic('#cd-ok',450);
+    check(await saldo(D1)===saldoAntesPagarManual,
+      'eliminar la deuda manual pagada revierte tanto el importe como la tarifa y el recargo');
+    const tarifaCompraNoAplica=await p.evaluate(id=>{
+      const m=DB.mensajeros.find(x=>x.id===id);
+      return tarifaMensajeroAplicable({tipo:'pagar_a',origen:'compra',mensajero_notificado_id:id}).estado;
+    },tito.id);
+    check(tarifaCompraNoAplica==='no_aplica','el cambio manual no habilita por accidente las deudas automáticas de compras');
+    await p.evaluate(({id,original,corteAnterior})=>{
+      const m=DB.mensajeros.find(x=>x.id===id);
+      if(m&&original)Object.assign(m,original);
+      const key='remesas_recargo_dominical_fecha_corte_v1';
+      if(corteAnterior===null)localStorage.removeItem(key);else localStorage.setItem(key,corteAnterior);
+      save();
+    },{id:tito.id,original:manualDominicalSetup.original,corteAnterior:manualDominicalSetup.corteAnterior});
     await ir('#/panel');
 
-    seccion('5g. Deudas legacy sin split_id: bloqueo y asignación manual');
+    seccion('5h. Deudas legacy sin split_id: bloqueo y asignación manual');
     const legacySplitCaso=await p.evaluate(({cid,d1,d2})=>{
       const e={id:nextId('envios'),tipo:'cliente_directo',cliente_id:cid,trabajador_id:null,
         cantidad_enviada:10,moneda:'USD',precio:1,cotizado_a:null,ganancia:2,divisa_ganancia:d2,

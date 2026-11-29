@@ -591,7 +591,8 @@ function openDeudaDetalle(id, onChange){
     mensajero_notificado_nombre:splitDeuda.mensajero_notificado_nombre,
     mensajero_notificado_fecha:splitDeuda.mensajero_notificado_fecha
   } : envioDeuda;
-  const puedeEnviarAMensajero = !entregaAmbigua && !!envioParaMensajero && d.estado==='pendiente' && !!destinatarioActivoDeEnvio(envioParaMensajero);
+  const puedeEnviarDeudaManualAMensajero = !esMeDeben && d.tipo==='pagar_a' && d.origen===null && d.estado==='pendiente';
+  const puedeEnviarAMensajero = (!entregaAmbigua && !!envioParaMensajero && d.estado==='pendiente' && !!destinatarioActivoDeEnvio(envioParaMensajero)) || puedeEnviarDeudaManualAMensajero;
   openModal(`
     <div class="modal-title">${esMeDeben?'Me deben':'Pagar a'} — ${escapeHtml(textoDivisasVisibles(d.persona))}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">
@@ -604,7 +605,7 @@ function openDeudaDetalle(id, onChange){
       ${envioDeuda ? `<div class="sumrow"><span class="k">${envioDeuda.trabajador_id?'Trabajador':'Cliente'}</span><span class="v">${escapeHtml(entityNameForEnvio(envioDeuda))}</span></div>` : ''}
       ${d.tarifa_mensajero ? `<div class="sumrow"><span class="k">Tarifa mensajero</span><span class="v">-${fmtMoney(d.tarifa_mensajero.monto)} ${escapeDivisa(d.tarifa_mensajero.divisa)} (${escapeHtml(d.tarifa_mensajero.mensajero_nombre||'')})</span></div>` : ''}
       ${envioParaMensajero && envioParaMensajero.destinatario_id!=null ? `<div class="sumrow"><span class="k">Destinatario</span><span class="v">${escapeHtml(destinatarioNombreDeEnvio(envioParaMensajero))}</span></div>` : ''}
-      ${envioParaMensajero ? `<div class="sumrow" id="dd-mensajero-row" style="${envioParaMensajero.mensajero_notificado_fecha?'':'display:none;'}"><span class="k">Mensajero notificado</span><span class="v" id="dd-mensajero">${escapeHtml(mensajeroNotificadoTexto(envioParaMensajero))}</span></div>` : ''}
+      ${envioParaMensajero ? `<div class="sumrow" id="dd-mensajero-row" style="${envioParaMensajero.mensajero_notificado_fecha?'':'display:none;'}"><span class="k">Mensajero notificado</span><span class="v" id="dd-mensajero">${escapeHtml(mensajeroNotificadoTexto(envioParaMensajero))}</span></div>` : (!esMeDeben && d.tipo==='pagar_a' && d.origen===null ? `<div class="sumrow" id="dd-mensajero-row" style="${d.mensajero_notificado_fecha?'':'display:none;'}"><span class="k">Mensajero notificado</span><span class="v" id="dd-mensajero">${escapeHtml(mensajeroNotificadoTexto(d))}</span></div>` : '')}
       ${entregaAmbigua?'<div class="hint" style="margin:10px 0;">⚠️ Esta deuda antigua no tiene una entrega identificable. No se permitirá pagarla, eliminarla ni notificar al mensajero hasta que se asigne manualmente el split correcto.</div>':''}
       <div class="sumrow"><span class="k">Nota</span><span class="v">${escapeHtml(d.nota || 'Sin nota')}</span></div>
     </div>
@@ -632,10 +633,14 @@ function openDeudaDetalle(id, onChange){
   const asignarSplitBtn=document.getElementById('dd-asignar-split');
   if(asignarSplitBtn)asignarSplitBtn.onclick=()=>{closeModal();openAsignarEntregaManual(d.id,envioDeuda.id,onChange);};
   const mensajeroBtn = document.getElementById('dd-mensajero-btn');
-  if(mensajeroBtn) mensajeroBtn.onclick = ()=> enviarEntregaAMensajero(envioParaMensajero, ()=>{
-    const fila=document.getElementById('dd-mensajero-row'),txt=document.getElementById('dd-mensajero');
-    if(fila&&txt){txt.textContent=mensajeroNotificadoTexto(envioParaMensajero);fila.style.display='';}
-  }, d.id);
+  if(mensajeroBtn) mensajeroBtn.onclick = ()=>{
+    const actualizarFila=datos=>{
+      const fila=document.getElementById('dd-mensajero-row'),txt=document.getElementById('dd-mensajero');
+      if(fila&&txt){txt.textContent=mensajeroNotificadoTexto(datos);fila.style.display='';}
+    };
+    if(envioParaMensajero) enviarEntregaAMensajero(envioParaMensajero,()=>actualizarFila(envioParaMensajero),d.id);
+    else enviarDeudaManualAMensajero(d,()=>actualizarFila(d));
+  };
 
   const cerrarBtn = document.getElementById('dd-cerrar');
   if(cerrarBtn){
@@ -683,10 +688,12 @@ function openDeudaDetalle(id, onChange){
         const msg = restaAlPagar
           ? `Confirmar pago de ${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)} a ${escapeHtml(textoDivisasVisibles(d.persona))}? Esta acción RESTARÁ ${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)} del balance general.`
           : `Confirmar pago de ${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)} a ${escapeHtml(textoDivisasVisibles(d.persona))}?`;
-        confirmDialog(msg, ()=>{
+        confirmDialog(msg+textoTarifaPrevista(d), ()=>{
           d.estado = 'pagado'; d.fecha_cierre = Date.now();
           if(restaAlPagar) adjustBalance(d.divisa, -d.monto);
+          const tarifa=aplicarTarifaMensajeroAlPagar(d);
           save(); closeModal(); toast('Deuda marcada como pagada — pasó al Historial'); onChange && onChange();
+          if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa(tarifa.mensajero);
         }, {okLabel:'Confirmar', cancelLabel:'Cancelar', danger:false});
       } else if(meDebenSumaAlCobrar(d)){
         confirmDialog(`Confirmar cobro de ${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)} de ${escapeHtml(textoDivisasVisibles(d.persona))}? Esta acción SUMARÁ ${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)} al balance general.${textoTarifaPrevista(d)}`, ()=>{
@@ -748,6 +755,7 @@ function openDeudaDetalle(id, onChange){
         } else {
           const restaAlPagar = d.afecta_balance || d.origen==='compra';
           if(restaAlPagar) adjustBalance(d.divisa, d.monto);
+          revertirTarifaMensajero(d);
         }
       }
       DB.deudas = DB.deudas.filter(x=>x.id!==d.id);
@@ -837,6 +845,26 @@ function ofrecerNotificarWhatsApp(envio, fechaEntrega, titulo='✅ Envío marcad
 }
 
 
+function mensajeDeudaManualParaMensajero(d){
+  return ['PAGAR A:',`👤 ${d.persona}`,`💰 ${fmtMoney(d.monto)} ${nombreDivisaVisible(d.divisa)}`].join('\n');
+}
+function enviarDeudaManualAMensajero(d,onNotificado){
+  if(!d || d.tipo!=='pagar_a' || d.origen!==null || d.estado!=='pendiente') return;
+  openSelectorEntrega('mensajeros',m=>{
+    if(!m)return;
+    const numero=limpiarNumeroWhatsApp(m.telefono);
+    if(!numero){alertDialog('Mensajero sin teléfono','Este mensajero no tiene teléfono configurado. Edítalo para poder notificarlo por WhatsApp.');return;}
+    const fecha=Date.now();
+    d.mensajero_notificado_id=m.id;
+    d.mensajero_notificado_nombre=m.nombre;
+    d.mensajero_notificado_fecha=fecha;
+    save();
+    const url=`https://wa.me/${numero}?text=${encodeURIComponent(mensajeDeudaManualParaMensajero(d))}`;
+    if(window.AndroidBridge&&window.AndroidBridge.openExternal)window.AndroidBridge.openExternal(url);else window.open(url,'_blank');
+    toast(`📤 Deuda enviada a ${m.nombre}`);
+    onNotificado&&onNotificado();
+  });
+}
 function mensajeCobroParaMensajero(comprador,pendientes){
   const lineas=['COBRAR A:',`👤 ${[comprador.nombre,comprador.nombre_completo].filter(Boolean).join(' ')}`];
   if(comprador.telefono)lineas.push(`📱 ${comprador.telefono}`);
@@ -982,7 +1010,10 @@ function mensajeroDeDeuda(d, envio){
 }
 // {estado:'aplica'|'sin_divisa'|'no_aplica', mensajero}
 function tarifaMensajeroAplicable(d, envio){
-  if(!d || (d.tipo==='pagar_a' && d.origen!=='envio')) return {estado:'no_aplica', mensajero:null};
+  // «Pagar a»: los envíos se asocian al mensajero por destinatario; las
+  // deudas manuales solo pueden tener tarifa si se notificaron explícitamente.
+  // Las deudas de compra permanecen fuera de este flujo.
+  if(!d || (d.tipo==='pagar_a' && d.origen!=='envio' && d.origen!==null)) return {estado:'no_aplica', mensajero:null};
   const m=mensajeroDeDeuda(d,envio);
   const tarifa=Number(m && m.tarifa);
   if(!m || !Number.isFinite(tarifa) || tarifa<=0) return {estado:'no_aplica',mensajero:m};

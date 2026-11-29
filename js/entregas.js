@@ -207,7 +207,15 @@ function openMensajeroFormModal(id, onSaved){
     <div class="hint">Sin teléfono no se le puede enviar la entrega por WhatsApp.</div>
     <label class="field-label">Tarifa</label>
     <input type="number" inputmode="decimal" min="0" step="0.01" id="msf-tarifa" value="${editing && editing.tarifa!=null ? escapeHtml(String(editing.tarifa)) : ''}" placeholder="Opcional">
-    <div class="hint">Monto fijo por entrega. Se descuenta al marcar como pagada una deuda de «Pagar a» que se le envió.</div>
+    <div class="hint">Tarifa base que se descuenta al pagar o cobrar una notificación enviada a este mensajero.</div>
+    <label class="field-label">Recargo dominical</label>
+    <input type="number" inputmode="decimal" min="0" step="0.01" id="msf-recargo-dominical" value="${editing && editing.recargo_dominical!=null ? escapeHtml(String(editing.recargo_dominical)) : '100'}" placeholder="100">
+    <div class="hint">Importe adicional que se suma a la tarifa base cuando el pago o cobro se realiza en domingo.</div>
+    <label class="field-label" style="display:flex;align-items:center;gap:10px;">
+      <input type="checkbox" id="msf-aplica-recargo-dominical" ${editing?.aplica_recargo_dominical ? 'checked' : ''}>
+      Aplica recargo dominical
+    </label>
+    <div class="hint">Desactivado por defecto. El recargo se expresa en la misma divisa de descuento.</div>
     <label class="field-label">Divisa de descuento</label>
     <select id="msf-divisa" class="picker"><option value="">— Ninguna —</option>${divisaOptionsHtml(editing?.divisa_descuento||'')}</select>
     <div class="hint">De qué divisa se resta la tarifa.</div>
@@ -238,9 +246,18 @@ function openMensajeroFormModal(id, onSaved){
       err.textContent = 'La tarifa debe ser un número igual o mayor que 0.'; err.style.display = 'block';
       return;
     }
+    const recargoTxt = document.getElementById('msf-recargo-dominical').value.trim();
+    const recargoDominical = recargoTxt==='' ? 100 : Number(recargoTxt);
+    if(!(Number.isFinite(recargoDominical) && recargoDominical>=0)){
+      const err = document.getElementById('msf-error');
+      err.textContent = 'El recargo dominical debe ser un número igual o mayor que 0.'; err.style.display = 'block';
+      return;
+    }
     const divisaDescuento = divisaSel.value && divisaSel.value!=='__add__' ? divisaSel.value : null;
     const datos = {nombre, telefono: document.getElementById('msf-tel').value.trim(), nota: document.getElementById('msf-nota').value.trim(),
-      tarifa: tarifa===null ? null : round2(tarifa), divisa_descuento: divisaDescuento};
+      tarifa: tarifa===null ? null : round2(tarifa), divisa_descuento: divisaDescuento,
+      recargo_dominical: round2(recargoDominical),
+      aplica_recargo_dominical: document.getElementById('msf-aplica-recargo-dominical').checked};
     let m;
     if(editing){ Object.assign(editing, datos); m = editing; }
     else { m = {id:nextId('mensajeros'), ...datos, fecha_registro:Date.now(), activo:1}; DB.mensajeros.push(m); }
@@ -261,6 +278,8 @@ function openEntregaDetalle(tipo, id, onChange){
       fila('Teléfono', x.telefono) + fila('Dirección', x.direccion) + fila('Nota', x.nota) + fila('Registrado', fmtDate(x.fecha_registro))
     : fila('Nombre', x.nombre) + fila('Teléfono', x.telefono) +
       (x.tarifa!=null ? fila('Tarifa', fmtMoney(x.tarifa)) : '') +
+      fila('Recargo dominical', fmtMoney(x.recargo_dominical ?? 100)) +
+      fila('Aplica recargo dominical', x.aplica_recargo_dominical ? 'Sí' : 'No') +
       (x.divisa_descuento ? fila('Divisa de descuento', nombreDivisaVisible(x.divisa_descuento)) : '') +
       fila('Nota', x.nota) + fila('Registrado', fmtDate(x.fecha_registro));
   openModal(`

@@ -35,6 +35,10 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
 - Deudas: edición restringida a registros manuales pendientes en «Me deben» y
   «Pagar a», incluidos los agrupados por comprador; las automáticas y cerradas
   no ofrecen Editar. También se comprueban cobro, eliminación y Deshacer.
+- Tarifas de mensajeros: recargo dominical configurable (100 por defecto,
+  desactivado por defecto), corte de actualización, fecha local de pago/cobro,
+  exclusión de operaciones anteriores, tarifa cero, checkbox desactivado,
+  divisa ausente y una sola tarifa por aviso de grupo.
 - Gastos y Ventas: efecto en el balance, eliminar y Deshacer.
 - Respaldos: exportar cifrado, fusionar dos veces, abrir externamente solo en modo Fusionar y validar esquemas históricos/IDs duplicados. En una instalación vacía se comparan los saldos de snapshot y se comprueba que compradores homónimos mantienen IDs separados; la segunda fusión no debe duplicar ninguna tabla ni modificar saldos.
 - Restauración destructiva: exige la palabra exacta `REEMPLAZAR`, verifica una copia RMBS previa mediante un puente Android simulado y comprueba que los registros locales posteriores desaparecen. El reemplazo real en navegador queda deshabilitado; la comprobación de guardado en Descargas requiere APK.

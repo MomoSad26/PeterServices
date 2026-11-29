@@ -1,6 +1,63 @@
 /* ---------------------------------------------------------------------- *
  * 18. MENÚ 9 — DEUDAS
  * ---------------------------------------------------------------------- */
+// Se fija una sola vez cuando esta versión de la app se instala/ejecuta por
+// primera vez. Vive fuera de IndexedDB y de los respaldos para que importar
+// datos no cambie la fecha de corte de esta instalación.
+const RECARGO_DOMINICAL_CORTE_KEY = 'remesas_recargo_dominical_fecha_corte_v1';
+function obtenerFechaCorteRecargoDominical(){
+  try{
+    const guardada=localStorage.getItem(RECARGO_DOMINICAL_CORTE_KEY);
+    const timestamp=Number(guardada);
+    if(guardada && Number.isFinite(timestamp) && timestamp>0) return timestamp;
+    const corte=Date.now();
+    localStorage.setItem(RECARGO_DOMINICAL_CORTE_KEY,String(corte));
+    return corte;
+  }catch(e){
+    if(!window.__remesasRecargoDominicalCorte) window.__remesasRecargoDominicalCorte=Date.now();
+    return window.__remesasRecargoDominicalCorte;
+  }
+}
+obtenerFechaCorteRecargoDominical();
+
+function timestampFechaRecargoDominical(valor){
+  if(valor===null || valor===undefined || valor==='') return 0;
+  const n=Number(valor);
+  if(Number.isFinite(n) && n>0) return n;
+  const fecha=Date.parse(valor);
+  return Number.isFinite(fecha) ? fecha : 0;
+}
+function fechaOperacionOriginalTarifa(d, envio){
+  if(!d) return 0;
+  let fecha=null;
+  if(d.origen==='envio'){
+    const e=envio || DB.envios.find(x=>x.id===d.origen_id);
+    fecha=e?.fecha_hora ?? d.creado_en ?? d.fecha;
+  }else if(d.origen==='venta'){
+    const v=DB.ventas.find(x=>x.id===d.origen_id);
+    fecha=v?.fecha_hora ?? d.creado_en ?? d.fecha;
+  }else if(d.origen==='compra'){
+    const c=DB.compras.find(x=>x.id===d.origen_id);
+    fecha=c?.fecha_hora ?? d.creado_en ?? d.fecha;
+  }else{
+    // Para deudas manuales se usa el instante real de creación; la fecha
+    // elegida como referencia en el formulario no debe retrotraer el corte.
+    fecha=d.creado_en ?? d.fecha;
+  }
+  return timestampFechaRecargoDominical(fecha);
+}
+function operacionViajePosteriorAlCorte(d, envio, corte){
+  const viaje=d?.tipo==='me_deben' ? DB.deudas.filter(x=>mismoViajeMensajero(x,d)) : [];
+  const items=viaje.length ? viaje : [d];
+  // Un viaje agrupado no recibe recargo si incluye alguna deuda anterior
+  // al corte: así ninguna operación histórica genera un adicional.
+  return items.every(x=>{
+    const envioOrigen=x.origen==='envio'
+      ? (x.id===d.id && envio ? envio : DB.envios.find(e=>e.id===x.origen_id))
+      : null;
+    return fechaOperacionOriginalTarifa(x,envioOrigen)>=corte;
+  });
+}
 function crearDeudaAutomatica({tipo, persona, monto, divisa, fecha, nota, origen, origen_id, origen_detalle_id, tipo_me_deben, comprador_id, comprador_nombre, comprador_nombre_completo, comprador_telefono, comprador_direccion}){
   const deuda = {
     id: nextId('deudas'), tipo, persona, monto, divisa, fecha,
@@ -618,7 +675,7 @@ function openDeudaDetalle(id, onChange){
             const ofrecerAviso=()=>ofrecerNotificarWhatsApp(envioNotificacion,d.fecha_cierre);
             // La deuda ya quedó pagada; si la tarifa no se pudo descontar se
             // avisa y después se ofrece WhatsApp.
-            if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa(ofrecerAviso);else ofrecerAviso();
+            if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa(tarifa.mensajero,ofrecerAviso);else ofrecerAviso();
           }, {okLabel:'Confirmar', cancelLabel:'Cancelar', danger:false});
           return;
         }
@@ -637,14 +694,14 @@ function openDeudaDetalle(id, onChange){
           adjustBalance(d.divisa, d.monto);
           const tarifa=aplicarTarifaMensajeroAlPagar(d);
           save(); closeModal(); toast('Cobro registrado — pasó al Historial'); onChange && onChange();
-          if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa();
+          if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa(tarifa.mensajero);
         }, {okLabel:'Confirmar', cancelLabel:'Cancelar', danger:false});
       } else {
         confirmDialog(`Confirmar cobro de ${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)} de ${escapeHtml(textoDivisasVisibles(d.persona))}?${textoTarifaPrevista(d)}`, ()=>{
           d.estado = 'cobrado'; d.fecha_cierre = Date.now();
           const tarifa=aplicarTarifaMensajeroAlPagar(d);
           save(); closeModal(); toast('Cobro registrado — pasó al Historial'); onChange && onChange();
-          if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa();
+          if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa(tarifa.mensajero);
         }, {okLabel:'Confirmar', cancelLabel:'Cancelar', danger:false});
       }
     };
@@ -898,7 +955,7 @@ function openDeudaGrupoDetalleGrupo(g,onChange,estado='pendiente'){
     const fecha=Date.now();g.items.forEach(d=>{d.estado='cobrado';d.fecha_cierre=fecha;if(meDebenSumaAlCobrar(d))adjustBalance(d.divisa,Number(d.monto||0));});
     const tarifa=deudaViaje?aplicarTarifaMensajeroAlPagar(deudaViaje):{estado:'no_aplica'};
     save();closeModal();toast('Deuda consolidada cobrada — pasó al Historial');onChange&&onChange();
-    if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa();
+    if(tarifa.estado==='sin_divisa')avisarTarifaSinDivisa(tarifa.mensajero);
   },{okLabel:'Marcar como cobrado',cancelLabel:'Cancelar',danger:false});
   document.getElementById('ddg-eliminar').onclick=()=>confirmDialog(`¿Eliminar este grupo?${g.items.some(d=>d.origen==='venta')?' También se eliminarán las ventas vinculadas y se revertirá su impacto para evitar ventas con deudas huérfanas.':''}`,()=>{closeModal();eliminarGrupoMeDeben(g,onChange);},{okLabel:'Eliminar',cancelLabel:'Cancelar',danger:true});
 }
@@ -925,25 +982,33 @@ function mensajeroDeDeuda(d, envio){
 }
 // {estado:'aplica'|'sin_divisa'|'no_aplica', mensajero}
 function tarifaMensajeroAplicable(d, envio){
-  // «Pagar a»: solo deudas de envío (las manuales no se envían a mensajero).
-  // «Me deben»: cualquier deuda que se haya enviado a un mensajero.
   if(!d || (d.tipo==='pagar_a' && d.origen!=='envio')) return {estado:'no_aplica', mensajero:null};
-  const m = mensajeroDeDeuda(d, envio);
-  const tarifa = Number(m && m.tarifa);
-  if(!m || !Number.isFinite(tarifa) || tarifa<=0) return {estado:'no_aplica', mensajero:m};
-  // Un aviso al mensajero es un viaje (cubre todas las divisas del comprador):
-  // si otro registro de ese viaje ya pagó la tarifa, no se cobra otra vez.
-  if(d.tipo==='me_deben' && DB.deudas.some(x=>x.id!==d.id && x.tarifa_mensajero && mismoViajeMensajero(x,d))) return {estado:'ya_cobrada', mensajero:m};
-  if(!m.divisa_descuento || !findDivisa(m.divisa_descuento)) return {estado:'sin_divisa', mensajero:m};
-  return {estado:'aplica', mensajero:m};
+  const m=mensajeroDeDeuda(d,envio);
+  const tarifa=Number(m && m.tarifa);
+  if(!m || !Number.isFinite(tarifa) || tarifa<=0) return {estado:'no_aplica',mensajero:m};
+  if(d.tipo==='me_deben' && DB.deudas.some(x=>x.id!==d.id && x.tarifa_mensajero && mismoViajeMensajero(x,d))) return {estado:'ya_cobrada',mensajero:m};
+  if(!m.divisa_descuento || !findDivisa(m.divisa_descuento)) return {estado:'sin_divisa',mensajero:m};
+
+  const fechaAplicacion=timestampFechaRecargoDominical(d.fecha_cierre || Date.now()) || Date.now();
+  const esDomingo=new Date(fechaAplicacion).getDay()===0;
+  const corte=obtenerFechaCorteRecargoDominical();
+  const fechaOperacion=fechaOperacionOriginalTarifa(d,envio);
+  const operacionElegible=operacionViajePosteriorAlCorte(d,envio,corte);
+  let recargo=0;
+  if(esDomingo && m.aplica_recargo_dominical===true && operacionElegible){
+    const configurado=Number(m.recargo_dominical ?? 100);
+    recargo=round2(Number.isFinite(configurado) && configurado>=0 ? configurado : 100);
+  }
+  return {estado:'aplica',mensajero:m,tarifa_base:round2(tarifa),recargo_domingo:recargo,
+    es_domingo:esDomingo,fecha_aplicacion:fechaAplicacion,fecha_operacion:fechaOperacion};
 }
 function aplicarTarifaMensajeroAlPagar(d, envio){
-  const r = tarifaMensajeroAplicable(d, envio);
+  const r=tarifaMensajeroAplicable(d,envio);
   if(r.estado!=='aplica') return r;
-  const m = r.mensajero;
-  const monto = round2(Number(m.tarifa));
-  adjustBalance(m.divisa_descuento, -monto);
-  d.tarifa_mensajero = {monto, divisa:m.divisa_descuento, mensajero_id:m.id, mensajero_nombre:m.nombre, fecha:d.fecha_cierre||Date.now()};
+  const m=r.mensajero,monto=round2(r.tarifa_base+r.recargo_domingo);
+  adjustBalance(m.divisa_descuento,-monto);
+  d.tarifa_mensajero={monto,divisa:m.divisa_descuento,mensajero_id:m.id,mensajero_nombre:m.nombre,
+    fecha:r.fecha_aplicacion,tarifa_base:r.tarifa_base,recargo_domingo:r.recargo_domingo,es_domingo:r.es_domingo};
   return r;
 }
 // Devuelve al balance la tarifa descontada (al eliminar la deuda o su envío).
@@ -954,16 +1019,29 @@ function revertirTarifaMensajero(d){
 }
 // Texto que se añade a la confirmación de cobro/pago cuando habrá tarifa.
 function textoTarifaPrevista(d, envio){
-  const r=tarifaMensajeroAplicable(d, envio);
-  return r.estado==='aplica' ? ` Además se descontará la tarifa de ${escapeHtml(r.mensajero.nombre)}: ${fmtMoney(r.mensajero.tarifa)} ${escapeDivisa(r.mensajero.divisa_descuento)}.` : '';
+  const r=tarifaMensajeroAplicable(d,envio);
+  if(r.estado!=='aplica') return '';
+  const total=round2(r.tarifa_base+r.recargo_domingo);
+  const desglose=r.recargo_domingo>0
+    ? `${fmtMoney(r.tarifa_base)} + ${fmtMoney(r.recargo_domingo)} de recargo dominical = ${fmtMoney(total)}`
+    : fmtMoney(r.tarifa_base);
+  return ` Además se descontará la tarifa de ${escapeHtml(r.mensajero.nombre)}: ${desglose} ${escapeDivisa(r.mensajero.divisa_descuento)}.`;
 }
-function avisarTarifaSinDivisa(despues){
+function avisarTarifaSinDivisa(mensajero, despues){
   openModal(`
-    <div class="modal-title">Tarifa no descontada</div>
-    <div class="modal-msg">Este mensajero tiene tarifa pero no tiene divisa de descuento configurada. Edítalo para poder descontar la tarifa.</div>
-    <div class="modal-actions"><button class="btn btn-primary btn-block" id="tm-ok">Entendido</button></div>
+    <div class="modal-title">Mensajero sin tarifa configurada</div>
+    <div class="modal-msg">Este mensajero no tiene tarifa configurada. ¿Deseas configurarla ahora?</div>
+    <div class="modal-actions">
+      <button class="btn btn-outline btn-block" id="tm-cancel">Cancelar</button>
+      <button class="btn btn-primary btn-block" id="tm-aceptar">Aceptar</button>
+    </div>
   `,{center:true});
-  document.getElementById('tm-ok').onclick=()=>{closeModal();despues&&despues();};
+  document.getElementById('tm-cancel').onclick=()=>{closeModal();despues&&despues();};
+  document.getElementById('tm-aceptar').onclick=()=>{
+    closeModal();
+    if(mensajero && typeof openEntregaDetalle==='function') openEntregaDetalle('mensajeros',mensajero.id);
+    else{location.hash='#/entregas/mensajeros';route();}
+  };
 }
 // Registro de un grupo de «Me deben» que representa el viaje del mensajero:
 // el notificado más recientemente. null si ninguno se envió a un mensajero.

@@ -1,3 +1,11 @@
+## 2026-11-29 — Recargo dominical configurable en tarifas de mensajeros
+
+- La ficha de cada mensajero incorpora «Recargo dominical» (100 por defecto) y «Aplica recargo dominical» (desactivado por defecto para mensajeros nuevos y existentes).
+- El recargo solo se suma a la tarifa base si el pago/cobro ocurre en domingo local, la tarifa base es positiva, existe una divisa de descuento válida, el checkbox está activo y la operación original no es anterior a la fecha de corte de esta versión.
+- «Pagar a» lo aplica por deuda/split; «Me deben» mantiene una sola tarifa por notificación de viaje y no añade recargo si el grupo incluye operaciones anteriores al corte. La copia histórica registra el total, la tarifa base y el recargo.
+- Si falta la divisa de descuento se ofrece Cancelar/Aceptar; Aceptar abre el detalle del mensajero para configurar su ficha. Caché PWA: `remesas-v50`.
+- Se añadieron pruebas de regresión para defaults, domingo/lunes, fecha de corte, tarifa cero, checkbox desactivado, divisa ausente y tarifa única por grupo. No se ejecutaron Playwright ni compilación APK en este entorno.
+
 ## 2026-11-26 — Retirada de Precio especial y compatibilidad histórica
 
 - Se eliminó el formulario/módulo, la ruta activa y las referencias de interfaz que permitían crear nuevos envíos de Precio especial. Los enlaces antiguos a `#/precio-especial` redirigen al Historial.

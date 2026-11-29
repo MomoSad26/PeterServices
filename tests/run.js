@@ -572,11 +572,20 @@ function pruebasEstaticas(){
     // Mensajero con tarifa y divisa de descuento desde el formulario.
     await ir('#/entregas/mensajeros');
     await clic('#fab-add-entrega');
+    check(await p.locator('#msf-recargo-dominical').inputValue()==='100' &&
+      !(await p.locator('#msf-aplica-recargo-dominical').isChecked()),
+      'mensajero nuevo: recargo 100 y checkbox dominical desactivado por defecto');
     await escribir('#msf-nombre','Tito Tarifa'); await escribir('#msf-tel','+53 5 3334444');
     await escribir('#msf-tarifa','50'); await p.selectOption('#msf-divisa',D1);
     await clic('#msf-save',350);
-    const tito=await p.evaluate(()=>{const m=DB.mensajeros.find(x=>x.nombre==='Tito Tarifa');return m?{id:m.id,tarifa:m.tarifa,divisa:m.divisa_descuento}:null;});
-    check(tito && tito.tarifa===50 && tito.divisa===D1,'el mensajero guarda tarifa y divisa de descuento: '+JSON.stringify(tito));
+    const tito=await p.evaluate(()=>{const m=DB.mensajeros.find(x=>x.nombre==='Tito Tarifa');return m?{id:m.id,tarifa:m.tarifa,divisa:m.divisa_descuento,recargo:m.recargo_dominical,aplica:m.aplica_recargo_dominical}:null;});
+    check(tito && tito.tarifa===50 && tito.divisa===D1 && tito.recargo===100 && tito.aplica===false,
+      'el mensajero guarda tarifa, divisa, recargo 100 y checkbox desactivado: '+JSON.stringify(tito));
+    await p.evaluate(id=>{const m=DB.mensajeros.find(x=>x.id===id);delete m.recargo_dominical;delete m.aplica_recargo_dominical;save();openMensajeroFormModal(id);},tito.id);
+    check(await p.locator('#msf-recargo-dominical').inputValue()==='100' &&
+      !(await p.locator('#msf-aplica-recargo-dominical').isChecked()),
+      'mensajero existente sin los campos nuevos: muestra 100 y checkbox desactivado');
+    await clic('#msf-save',350);
     async function pagarConTito(){
       await nuevoEnvio({descuenta:0, destinatario:true});
       const id=await p.evaluate(()=>{const e=DB.envios[DB.envios.length-1];return DB.deudas.find(d=>d.origen==='envio'&&d.origen_id===e.id).id;});
@@ -601,11 +610,17 @@ function pruebasEstaticas(){
     await p.evaluate(id=>{DB.mensajeros.find(m=>m.id===id).divisa_descuento=null;save();},tito.id);
     t1=await saldo(D1);
     await pagarConTito();
-    check(await visible('#tm-ok') && (await texto('.modal-msg')).includes('Este mensajero tiene tarifa pero no tiene divisa de descuento configurada. Edítalo para poder descontar la tarifa.'),
-      'tarifa sin divisa: aparece el aviso exacto');
-    await clic('#tm-ok',300);
-    check(await saldo(D1)===t1-8200,'tarifa sin divisa: solo se descuenta la entrega');
+    check(await visible('#tm-cancel') && await visible('#tm-aceptar') &&
+      (await texto('.modal-msg')).includes('Este mensajero no tiene tarifa configurada. ¿Deseas configurarla ahora?'),
+      'tarifa sin divisa: muestra el mensaje con Cancelar y Aceptar');
+    await clic('#tm-cancel',300);
+    check(await saldo(D1)===t1-8200,'tarifa sin divisa: Cancelar deja solo el descuento de la entrega');
     if(await visible('#wa-no'))await clic('#wa-no',250);
+    await p.evaluate(id=>avisarTarifaSinDivisa(DB.mensajeros.find(m=>m.id===id)),tito.id);
+    await clic('#tm-aceptar',300);
+    check(await visible('#ent-cerrar') && (await texto('.modal-title')).includes('Tito Tarifa'),
+      'Aceptar abre el detalle del mensajero para configurar la divisa');
+    await clic('#ent-cerrar',300);
     // Tarifa en 0: no se descuenta nada extra. Y eliminar el envío revierte la tarifa aplicada.
     await p.evaluate(({id,d})=>{const m=DB.mensajeros.find(x=>x.id===id);m.divisa_descuento=d;m.tarifa=0;save();},{id:tito.id,d:D1});
     t1=await saldo(D1);
@@ -621,9 +636,54 @@ function pruebasEstaticas(){
     await ir('#/envio-detalle/' + envioTarifa);
     await clic('#ed-del',300); await clic('#cd-ok',450);
     check(await saldo(D1)===t1,'eliminar el envío pagado revierte también la tarifa del mensajero');
+
+    seccion('5f. Recargo dominical: fecha de pago, fecha de corte y grupos');
+    const recargoCasos=await p.evaluate(({id,divisa})=>{
+      const key='remesas_recargo_dominical_fecha_corte_v1';
+      const corteAnterior=localStorage.getItem(key);
+      localStorage.setItem(key,String(new Date(2026,10,28,0,0,0,0).getTime()));
+      const m=DB.mensajeros.find(x=>x.id===id);
+      const original={tarifa:m.tarifa,divisa_descuento:m.divisa_descuento,recargo_dominical:m.recargo_dominical,aplica_recargo_dominical:m.aplica_recargo_dominical};
+      m.tarifa=50;m.divisa_descuento=divisa;m.recargo_dominical=100;m.aplica_recargo_dominical=true;
+      const domingo=new Date(2026,10,29,12,0,0,0).getTime(), lunes=new Date(2026,10,30,12,0,0,0).getTime();
+      function caso(fechaOrigen,fechaPago,activo=true,base=50){
+        m.tarifa=base;m.aplica_recargo_dominical=activo;
+        const d={id:-7001,tipo:'pagar_a',origen:'envio',origen_id:-7001,mensajero_notificado_id:id,fecha_cierre:fechaPago};
+        const r=aplicarTarifaMensajeroAlPagar(d,{fecha_hora:fechaOrigen}), copia=d.tarifa_mensajero?{...d.tarifa_mensajero}:null;
+        if(copia)revertirTarifaMensajero(d);
+        return {estado:r.estado,total:copia?.monto??null,base:copia?.tarifa_base??null,recargo:copia?.recargo_domingo??null,domingo:copia?.es_domingo??false};
+      }
+      const resultados={
+        domingo:caso(new Date(2026,10,28,12).getTime(),domingo),
+        lunes:caso(new Date(2026,10,28,12).getTime(),lunes),
+        anterior:caso(new Date(2026,10,27,12).getTime(),domingo),
+        desactivado:caso(new Date(2026,10,28,12).getTime(),domingo,false),
+        cero:caso(new Date(2026,10,28,12).getTime(),domingo,true,0)
+      };
+      const aviso=new Date(2026,10,29,10).getTime();
+      const nuevo={id:-7002,tipo:'me_deben',origen:null,creado_en:new Date(2026,10,28,12).getTime(),mensajero_notificado_id:id,mensajero_notificado_fecha:aviso,fecha_cierre:domingo};
+      const viejo={id:-7003,tipo:'me_deben',origen:null,creado_en:new Date(2026,10,28,13).getTime(),mensajero_notificado_id:id,mensajero_notificado_fecha:aviso,fecha_cierre:domingo};
+      DB.deudas.push(nuevo,viejo);
+      aplicarTarifaMensajeroAlPagar(nuevo);
+      const segundo=aplicarTarifaMensajeroAlPagar(viejo);
+      resultados.grupo={total:nuevo.tarifa_mensajero?.monto??null,recargo:nuevo.tarifa_mensajero?.recargo_domingo??null,segunda:segundo.estado};
+      if(nuevo.tarifa_mensajero)revertirTarifaMensajero(nuevo);
+      DB.deudas=DB.deudas.filter(x=>x.id!==nuevo.id&&x.id!==viejo.id);
+      Object.assign(m,original);save();
+      if(corteAnterior===null)localStorage.removeItem(key);else localStorage.setItem(key,corteAnterior);
+      return resultados;
+    },{id:tito.id,divisa:D1});
+    check(recargoCasos.domingo.total===150 && recargoCasos.domingo.base===50 && recargoCasos.domingo.recargo===100 && recargoCasos.domingo.domingo,
+      'domingo con checkbox activo y operación posterior al corte: tarifa 50 + recargo 100');
+    check(recargoCasos.lunes.total===50 && recargoCasos.lunes.recargo===0,'pago en lunes: solo tarifa normal');
+    check(recargoCasos.anterior.total===50 && recargoCasos.anterior.recargo===0,'operación anterior al corte: sin recargo aunque se pague domingo');
+    check(recargoCasos.desactivado.total===50 && recargoCasos.desactivado.recargo===0,'checkbox desactivado: solo tarifa normal');
+    check(recargoCasos.cero.estado==='no_aplica' && recargoCasos.cero.total===null,'tarifa base cero: no se descuenta tarifa ni recargo');
+    check(recargoCasos.grupo.total===150 && recargoCasos.grupo.recargo===100 && recargoCasos.grupo.segunda==='ya_cobrada',
+      'Me deben: una sola tarifa dominical por notificación aunque haya varias deudas');
     await ir('#/panel');
 
-    seccion('5f. Deudas legacy sin split_id: bloqueo y asignación manual');
+    seccion('5g. Deudas legacy sin split_id: bloqueo y asignación manual');
     const legacySplitCaso=await p.evaluate(({cid,d1,d2})=>{
       const e={id:nextId('envios'),tipo:'cliente_directo',cliente_id:cid,trabajador_id:null,
         cantidad_enviada:10,moneda:'USD',precio:1,cotizado_a:null,ganancia:2,divisa_ganancia:d2,

@@ -863,7 +863,7 @@ function pruebasEstaticas(){
       presentacionComprador.mensaje.includes('💰 25 USD'),
       'WhatsApp coloca el nombre completo en el encabezado y conserva teléfono, dirección, monto y divisa');
 
-    seccion('6b. Deuda manual agrupada con comprador');
+    seccion('6c. Deuda manual agrupada con comprador');
     const grupoDeudaId=await p.evaluate(divisa=>{
       const c={id:nextId('compradores'),nombre:'Grupo Manual Prueba',nombre_completo:'Grupo Manual Nombre Completo',telefono:'',direccion:'',activo:1};
       DB.compradores.push(c);
@@ -915,7 +915,7 @@ function pruebasEstaticas(){
       'una deuda de Me deben sin comprador no ofrece enviar al mensajero');
     await p.evaluate(()=>closeModal()); await espera(300);
 
-    seccion('6c. Deuda manual pendiente en «Pagar a»');
+    seccion('6d. Deuda manual pendiente en «Pagar a»');
     await ir('#/deudas/pagar_a'); await clic('#fab-add-deuda');
     await escribir('#df-persona','Deuda Manual Pagar'); await escribir('#df-monto','35');
     await p.evaluate(d=>{document.getElementById('df-divisa').value=d;},D1);
@@ -929,7 +929,7 @@ function pruebasEstaticas(){
       'editar «Pagar a» permite modificar monto y descuento al pagar');
     await p.evaluate(()=>closeModal()); await espera(350);
 
-    seccion('6d. Tarifa del mensajero en «Me deben» (una vez por viaje)');
+    seccion('6e. Tarifa del mensajero en «Me deben» (una vez por viaje)');
     const viaje=await p.evaluate(({d1,d2})=>{
       const c={id:nextId('compradores'),nombre:'Viaje Prueba',nombre_completo:'Viaje Prueba Nombre Completo',telefono:'+53 5 7778888',direccion:'Calle V',activo:1};
       DB.compradores.push(c);
@@ -981,7 +981,7 @@ function pruebasEstaticas(){
     check(await saldo(D1)===vj1 && await saldo(D2)===vj2,'eliminar el último registro del viaje revierte la tarifa');
     await ir('#/panel');
 
-    seccion('6e. Compradores con nombres iguales y grupos no verificados');
+    seccion('6f. Compradores con nombres iguales y grupos no verificados');
     const identidadComprador=await p.evaluate(divisa=>{
       const crearComprador=()=>{const c={id:nextId('compradores'),nombre:'José Pérez',nombre_completo:'',telefono:'',direccion:'',activo:1};DB.compradores.push(c);return c;};
       const c1=crearComprador(),c2=crearComprador();
@@ -1011,7 +1011,7 @@ function pruebasEstaticas(){
     check(notificacionPorIdentidad[0] && !notificacionPorIdentidad[1] && !notificacionPorIdentidad[2],
       'notificar un grupo al mensajero solo marca las deudas que pertenecen a ese grupo');
 
-    seccion('6f. Grupo con identidad no verificada: avisar al mensajero');
+    seccion('6g. Grupo con identidad no verificada: avisar al mensajero');
     const idLegacy=await p.evaluate(d1=>{
       const nueva=()=>{const d={id:nextId('deudas'),tipo:'me_deben',persona:'Legado Sin Id',monto:5,divisa:d1,fecha:Date.now(),creado_en:Date.now(),
         afecta_balance:0,estado:'pendiente',fecha_cierre:null,nota:'',origen:null,origen_id:null,tipo_me_deben:MEDEBEN_INFORMATIVO,comprador_nombre:'Legado Sin Id'};
@@ -1027,7 +1027,7 @@ function pruebasEstaticas(){
     await p.evaluate(()=>{closeModal();}); await espera(300); await p.evaluate(()=>{closeModal();}); await espera(300);
     await ir('#/panel');
 
-    seccion('6g. Borrar entrega pendiente, divisa inexistente, divisa de mensajeros e informe de tarifas');
+    seccion('6h. Borrar entrega pendiente, divisa inexistente, divisa de mensajeros e informe de tarifas');
     const titoId=await p.evaluate(d1=>{const m=DB.mensajeros.find(x=>x.nombre==='Tito Tarifa');m.tarifa=50;m.divisa_descuento=d1;save();return m.id;},D1);
     async function deudaPendienteNueva(){
       await nuevoEnvio({descuenta:0, destinatario:true});
@@ -1081,7 +1081,7 @@ function pruebasEstaticas(){
       'la divisa se borra y el mensajero pasa a la divisa elegida');
     await ir('#/panel');
 
-    seccion('6h. Mensaje al cliente con «Recibe:» en envíos de dos destinatarios');
+    seccion('6i. Mensaje al cliente con «Recibe:» en envíos de dos destinatarios');
     const msgDos=await p.evaluate(()=>{
       const dest={rol:'cliente',persona:{nombre:'Cliente Ficticio',telefono:'+53 50000001'}};
       const envio={cantidad_enviada:50,moneda:'USD',entregas:[

@@ -588,8 +588,9 @@ function openDeudaDetalle(id, onChange){
   const compradorDetalle=esMeDeben && (d.comprador_id!=null||d.comprador_nombre||d.comprador_nombre_completo)
     ? deudaCompradorDatos(d) : null;
   const nombreCompradorDetalle=nombreCompradorParaMostrar(compradorDetalle);
-  const personaDetalle=nombreCompradorDetalle && normalizarTexto(d.persona)===normalizarTexto(compradorDetalle.nombre)
-    ? nombreCompradorDetalle : d.persona;
+  const personaEsComprador=!!nombreCompradorDetalle &&
+    [compradorDetalle.nombre,nombreCompradorDetalle].some(n=>normalizarTexto(d.persona)===normalizarTexto(n));
+  const personaDetalle=personaEsComprador?nombreCompradorDetalle:d.persona;
   // Datos de entrega (Menú Entregas): solo en deudas que vienen de un envío.
   const envioDeuda = (!esMeDeben && d.origen==='envio') ? DB.envios.find(x=>x.id===d.origen_id) : null;
   const resolucionEntrega = envioDeuda ? resolverEntregaEnvioDeDeuda(d,envioDeuda) : null;
@@ -608,7 +609,7 @@ function openDeudaDetalle(id, onChange){
     <div class="modal-title">${esMeDeben?'Me deben':'Pagar a'} — ${escapeHtml(textoDivisasVisibles(personaDetalle))}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">
       <div class="sumrow"><span class="k">Persona / Entidad</span><span class="v">${escapeHtml(textoDivisasVisibles(personaDetalle))}</span></div>
-      ${nombreCompradorDetalle && normalizarTexto(d.persona)!==normalizarTexto(compradorDetalle.nombre) ? `<div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(nombreCompradorDetalle)}</span></div>` : ''}
+      ${nombreCompradorDetalle && !personaEsComprador ? `<div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(nombreCompradorDetalle)}</span></div>` : ''}
       <div class="sumrow"><span class="k">Monto</span><span class="v">${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)}</span></div>
       <div class="sumrow"><span class="k">Fecha del registro</span><span class="v">${fmtDateShort(d.fecha)}</span></div>
       <div class="sumrow"><span class="k">Etiqueta</span><span class="v">${esMeDeben ? meDebenBadgeHtml(d) : afectaBalanceBadgeHtml(d)}</span></div>

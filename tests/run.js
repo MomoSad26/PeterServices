@@ -835,7 +835,7 @@ function pruebasEstaticas(){
         pickerVenta:ventaCompradorCampoHtml('test',c),
         tituloDeuda,
         grupo:nombreGrupoMeDeben({esGrupoVirtual:true,comprador_nombre:'Pedrito',comprador:c}),
-        mensaje:mensaje.split('\\n')
+        mensaje:mensaje.split('\n')
       };
     });
     check(presentacionComprador.completo==='Pedrito Pérez' && presentacionComprador.fallback==='Pedrito' &&
@@ -856,7 +856,7 @@ function pruebasEstaticas(){
       presentacionComprador.mensaje.includes('💰 25 USD'),
       'WhatsApp coloca el nombre completo en el encabezado y conserva teléfono, dirección, monto y divisa');
 
-        seccion('6b. Deuda manual agrupada con comprador');
+    seccion('6b. Deuda manual agrupada con comprador');
     const grupoDeudaId=await p.evaluate(divisa=>{
       const c={id:nextId('compradores'),nombre:'Grupo Manual Prueba',nombre_completo:'Grupo Manual Nombre Completo',telefono:'',direccion:'',activo:1};
       DB.compradores.push(c);
@@ -897,6 +897,17 @@ function pruebasEstaticas(){
       'la edición desde un grupo actualiza únicamente su registro manual');
     await p.evaluate(()=>closeModal()); await espera(350);
 
+    const deudaMeDebenSinComprador=await p.evaluate(divisa=>{
+      const d={id:nextId('deudas'),tipo:'me_deben',persona:'Registro sin comprador',monto:4,divisa,
+        fecha:Date.now(),creado_en:Date.now(),afecta_balance:0,estado:'pendiente',fecha_cierre:null,
+        nota:'',origen:null,origen_id:null,tipo_me_deben:MEDEBEN_INFORMATIVO};
+      DB.deudas.push(d);save();return d.id;
+    },D1);
+    await p.evaluate(id=>openDeudaDetalle(id,()=>route()),deudaMeDebenSinComprador); await espera(300);
+    check(!(await visible('#dd-mensajero-btn')) && !(await visible('#ddg-mensajero')),
+      'una deuda de Me deben sin comprador no ofrece enviar al mensajero');
+    await p.evaluate(()=>closeModal()); await espera(300);
+
     seccion('6c. Deuda manual pendiente en «Pagar a»');
     await ir('#/deudas/pagar_a'); await clic('#fab-add-deuda');
     await escribir('#df-persona','Deuda Manual Pagar'); await escribir('#df-monto','35');
@@ -929,7 +940,7 @@ function pruebasEstaticas(){
     check(await p.evaluate(ids=>ids.every(id=>DB.deudas.find(d=>d.id===id).mensajero_notificado_id!=null),viaje.ids),
       'el aviso al mensajero marca todas las divisas pendientes del comprador verificado');
     const mensajeCobroGrupo=await mensajeDe(await ultimoEnlace());
-    check(mensajeCobroGrupo.split('\\n')[0]==='COBRAR A: Viaje Prueba Nombre Completo' &&
+    check(mensajeCobroGrupo.split('\n')[0]==='COBRAR A: Viaje Prueba Nombre Completo' &&
       !mensajeCobroGrupo.includes('Viaje Prueba Viaje Prueba Nombre Completo'),
       'el WhatsApp de grupo usa solo nombre completo en «Cobrar a»');
     check(mensajeCobroGrupo.includes('📱 +53 5 7778888') && mensajeCobroGrupo.includes('🧭 Calle V') &&

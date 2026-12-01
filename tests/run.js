@@ -835,6 +835,8 @@ function pruebasEstaticas(){
         pickerVenta:ventaCompradorCampoHtml('test',c),
         tituloDeuda,
         grupo:nombreGrupoMeDeben({esGrupoVirtual:true,comprador_nombre:'Pedrito',comprador:c}),
+        snapshot:compradorSnapshot(c),
+        snapshotVenta:ventaCompradorSnapshot(c),
         mensaje:mensaje.split('\n')
       };
     });
@@ -850,6 +852,11 @@ function pruebasEstaticas(){
       'el listado y el selector de ventas muestran el nombre completo una sola vez');
     check(presentacionComprador.tituloDeuda==='Pedrito Pérez' && presentacionComprador.grupo==='Pedrito Pérez',
       'el buscador y el listado agrupado de Me deben muestran el nombre completo');
+    check(presentacionComprador.snapshot.comprador_nombre==='Pedrito' &&
+      presentacionComprador.snapshot.comprador_nombre_completo==='Pedrito Pérez' &&
+      presentacionComprador.snapshotVenta.comprador_nombre==='Pedrito' &&
+      presentacionComprador.snapshotVenta.comprador_nombre_completo==='Pedrito Pérez',
+      'los snapshots de comprador en deudas y ventas conservan nombre corto y completo en campos separados');
     check(presentacionComprador.mensaje[0]==='COBRAR A: Pedrito Pérez' &&
       presentacionComprador.mensaje.includes('📱 +53 50000001') &&
       presentacionComprador.mensaje.includes('🧭 Calle Prueba') &&

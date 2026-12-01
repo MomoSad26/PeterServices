@@ -155,7 +155,12 @@ function obtenerGruposMeDebenEstado(estado){
 }
 function obtenerGruposMeDebenPendientes(){return obtenerGruposMeDebenEstado('pendiente');}
 function grupoMeDebenPorClave(clave,estado='pendiente'){return obtenerGruposMeDebenEstado(estado).find(g=>g.key===clave)||null;}
-function nombreGrupoMeDeben(g){return g?.esGrupoVirtual?(g.comprador_nombre||'Sin comprador'):(g?.persona||'Sin nombre');}
+function nombreGrupoMeDeben(g){
+  if(!g?.esGrupoVirtual)return g?.persona||'Sin nombre';
+  return nombreCompradorParaMostrar(g.comprador||{
+    nombre:g.comprador_nombre||'',nombre_completo:g.comprador_nombre_completo||''
+  })||'Sin comprador';
+}
 function conteoGrupoMeDeben(g){
   const ventas=g.items.filter(d=>d.origen==='venta').length;
   return ventas===g.items.length?`${ventas} ${ventas===1?'venta':'ventas'}`:`${g.items.length} ${g.items.length===1?'registro':'registros'}`;
@@ -391,10 +396,10 @@ function openDeudaForm(tipo, onSaved){
     const picker=document.getElementById('df-comprador-picker');
     picker.onclick=()=>openSelectorComprador(c=>{
       compradorManual=c;
-      document.getElementById('df-persona').value=c.nombre;
+      document.getElementById('df-persona').value=nombreCompradorParaMostrar(c);
       const wrap=document.getElementById('df-comprador-wrap');
-      wrap.innerHTML=`<div style="display:flex;gap:8px;"><button type="button" class="picker" style="flex:1" id="df-comprador-picker">${escapeHtml(c.nombre)}</button><button type="button" class="btn btn-outline" id="df-comprador-clear">Quitar</button></div>`;
-      document.getElementById('df-comprador-picker').onclick=()=>openSelectorComprador(n=>{compradorManual=n;document.getElementById('df-persona').value=n.nombre;document.getElementById('df-comprador-picker').textContent=n.nombre;});
+      wrap.innerHTML=`<div style="display:flex;gap:8px;"><button type="button" class="picker" style="flex:1" id="df-comprador-picker">${escapeHtml(nombreCompradorParaMostrar(c))}</button><button type="button" class="btn btn-outline" id="df-comprador-clear">Quitar</button></div>`;
+      document.getElementById('df-comprador-picker').onclick=()=>openSelectorComprador(n=>{compradorManual=n;document.getElementById('df-persona').value=nombreCompradorParaMostrar(n);document.getElementById('df-comprador-picker').textContent=nombreCompradorParaMostrar(n);});
       document.getElementById('df-comprador-clear').onclick=()=>{compradorManual=null;wrap.innerHTML='<button type="button" class="picker" id="df-comprador-picker">Seleccionar comprador</button>';document.getElementById('df-comprador-picker').onclick=()=>openSelectorComprador(n=>{compradorManual=n;document.getElementById('df-persona').value=n.nombre;document.getElementById('df-comprador-picker').textContent=n.nombre;});};
     });
   }
@@ -456,7 +461,7 @@ function openDeudaEditModal(id,onSaved){
   openModal(`
     <div class="modal-title">${esMeDeben?'Editar registro — Me deben':'Editar deuda — Pagar a'}</div>
     <label class="field-label">Persona / Entidad *</label>
-    <input type="text" id="de-persona" maxlength="100" value="${escapeHtml(d.persona||'')}" placeholder="Nombre de la persona o entidad">
+    <input type="text" id="de-persona" maxlength="100" value="${escapeHtml(esMeDeben&&compradorManual?nombreCompradorParaMostrar(compradorManual):(d.persona||''))}" placeholder="Nombre de la persona o entidad">
     ${esMeDeben?'<label class="field-label">Comprador (opcional)</label><div id="de-comprador-wrap"></div>':''}
     <label class="field-label">Monto *</label>
     <input type="number" inputmode="decimal" step="0.01" id="de-monto" value="${escapeHtml(String(d.monto??''))}" placeholder="0.00">
@@ -492,9 +497,9 @@ function openDeudaEditModal(id,onSaved){
     const wrap=document.getElementById('de-comprador-wrap');
     function pintarComprador(){
       wrap.innerHTML=compradorManual
-        ? `<div style="display:flex;gap:8px;"><button type="button" class="picker" style="flex:1" id="de-comprador-picker">${escapeHtml(compradorManual.nombre)}</button><button type="button" class="btn btn-outline" id="de-comprador-clear">Quitar</button></div>`
+        ? `<div style="display:flex;gap:8px;"><button type="button" class="picker" style="flex:1" id="de-comprador-picker">${escapeHtml(nombreCompradorParaMostrar(compradorManual))}</button><button type="button" class="btn btn-outline" id="de-comprador-clear">Quitar</button></div>`
         : '<button type="button" class="picker" id="de-comprador-picker">Seleccionar comprador</button>';
-      document.getElementById('de-comprador-picker').onclick=()=>openSelectorComprador(c=>{compradorManual=c;document.getElementById('de-persona').value=c.nombre;pintarComprador();});
+      document.getElementById('de-comprador-picker').onclick=()=>openSelectorComprador(c=>{compradorManual=c;document.getElementById('de-persona').value=nombreCompradorParaMostrar(c);pintarComprador();});
       const quitar=document.getElementById('de-comprador-clear');
       if(quitar)quitar.onclick=()=>{compradorManual=null;pintarComprador();};
     }
@@ -524,7 +529,8 @@ function openDeudaEditModal(id,onSaved){
     if(esMeDeben){
       d.tipo_me_deben=afectaBalance;
       d.afecta_balance=afectaBalance===MEDEBEN_PRESTAMO?1:0;
-      const compradorAsignado=(compradorManual&&normalizarTexto(compradorManual.nombre)===normalizarTexto(persona))
+      const compradorAsignado=(compradorManual&&
+        [compradorManual.nombre,nombreCompradorParaMostrar(compradorManual)].some(n=>normalizarTexto(n)===normalizarTexto(persona)))
         ? compradorManual
         : (DB.compradores||[]).find(c=>normalizarTexto(c.nombre)===normalizarTexto(persona)&&c.activo) || null;
       ['comprador_id','comprador_nombre','comprador_nombre_completo','comprador_telefono','comprador_direccion'].forEach(k=>delete d[k]);
@@ -579,6 +585,11 @@ function openDeudaDetalle(id, onChange){
   const d = DB.deudas.find(x=>x.id===id);
   if(!d) return;
   const esMeDeben = d.tipo==='me_deben';
+  const compradorDetalle=esMeDeben && (d.comprador_id!=null||d.comprador_nombre||d.comprador_nombre_completo)
+    ? deudaCompradorDatos(d) : null;
+  const nombreCompradorDetalle=nombreCompradorParaMostrar(compradorDetalle);
+  const personaDetalle=nombreCompradorDetalle && normalizarTexto(d.persona)===normalizarTexto(compradorDetalle.nombre)
+    ? nombreCompradorDetalle : d.persona;
   // Datos de entrega (Menú Entregas): solo en deudas que vienen de un envío.
   const envioDeuda = (!esMeDeben && d.origen==='envio') ? DB.envios.find(x=>x.id===d.origen_id) : null;
   const resolucionEntrega = envioDeuda ? resolverEntregaEnvioDeDeuda(d,envioDeuda) : null;
@@ -594,9 +605,10 @@ function openDeudaDetalle(id, onChange){
   const puedeEnviarDeudaManualAMensajero = !esMeDeben && d.tipo==='pagar_a' && d.origen===null && d.estado==='pendiente';
   const puedeEnviarAMensajero = (!entregaAmbigua && !!envioParaMensajero && d.estado==='pendiente' && !!destinatarioActivoDeEnvio(envioParaMensajero)) || puedeEnviarDeudaManualAMensajero;
   openModal(`
-    <div class="modal-title">${esMeDeben?'Me deben':'Pagar a'} — ${escapeHtml(textoDivisasVisibles(d.persona))}</div>
+    <div class="modal-title">${esMeDeben?'Me deben':'Pagar a'} — ${escapeHtml(textoDivisasVisibles(personaDetalle))}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">
-      <div class="sumrow"><span class="k">Persona / Entidad</span><span class="v">${escapeHtml(textoDivisasVisibles(d.persona))}</span></div>
+      <div class="sumrow"><span class="k">Persona / Entidad</span><span class="v">${escapeHtml(textoDivisasVisibles(personaDetalle))}</span></div>
+      ${nombreCompradorDetalle && normalizarTexto(d.persona)!==normalizarTexto(compradorDetalle.nombre) ? `<div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(nombreCompradorDetalle)}</span></div>` : ''}
       <div class="sumrow"><span class="k">Monto</span><span class="v">${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)}</span></div>
       <div class="sumrow"><span class="k">Fecha del registro</span><span class="v">${fmtDateShort(d.fecha)}</span></div>
       <div class="sumrow"><span class="k">Etiqueta</span><span class="v">${esMeDeben ? meDebenBadgeHtml(d) : afectaBalanceBadgeHtml(d)}</span></div>
@@ -866,7 +878,7 @@ function enviarDeudaManualAMensajero(d,onNotificado){
   });
 }
 function mensajeCobroParaMensajero(comprador,pendientes){
-  const lineas=['COBRAR A:',`👤 ${[comprador.nombre,comprador.nombre_completo].filter(Boolean).join(' ')}`];
+  const lineas=[`COBRAR A: ${nombreCompradorParaMostrar(comprador)}`];
   if(comprador.telefono)lineas.push(`📱 ${comprador.telefono}`);
   if(comprador.direccion)lineas.push(`🧭 ${comprador.direccion}`);
   const porDivisa=new Map();
@@ -950,7 +962,7 @@ function openDeudaGrupoDetalleGrupo(g,onChange,estado='pendiente'){
   openModal(`
     <div class="modal-title">🤝 ${escapeHtml(nombreGrupoMeDeben(g))}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">
-      <div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(c.nombre||g.comprador_nombre||'—')} ${escapeHtml(c.nombre_completo||'')}</span></div>
+      <div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(nombreCompradorParaMostrar(c)||nombreGrupoMeDeben(g)||'—')}</span></div>
       ${g.identidad_no_verificada?'<div class="hint" style="margin:8px 0;">⚠️ Identidad no verificada: este grupo se formó por coincidencia de nombre porque sus deudas no tienen comprador_id. Compruebe que todos los registros pertenecen a la misma persona antes de cobrar o avisar al mensajero.</div>':''}
       <div class="sumrow"><span class="k">Teléfono</span><span class="v">${escapeHtml(c.telefono||'—')}</span></div>
       <div class="sumrow"><span class="k">Dirección</span><span class="v">${escapeHtml(c.direccion||'—')}</span></div>

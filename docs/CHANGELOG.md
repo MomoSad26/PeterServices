@@ -1,3 +1,11 @@
+## 2026-11-30 — Nombre del comprador sin duplicación
+
+- «Cobrar a» ahora escribe el encabezado en una sola línea: `COBRAR A: [nombre]`. Usa `nombre_completo` si tiene contenido; en caso contrario usa `nombre`. Se mantienen teléfono, dirección, importes y divisas.
+- La misma regla se aplica a grupos y detalles de «Me deben», resultado de búsqueda, listado/detalle de compradores, y listado/detalle/selector de ventas. «Entregar a» y avisos al cliente/trabajador no requerían cambios.
+- El Panel solo muestra conteos y el reporte ejecutivo Excel no incluye nombres de compradores/deudas; se revisaron y no se amplió su contenido.
+- Los flujos actuales guardan `comprador_nombre` y `comprador_nombre_completo` por separado. No se reescriben registros históricos: no es posible deducir con seguridad qué parte de un campo completo podría estar mal concatenada. No se cambia el esquema ni las relaciones. Caché PWA: `remesas-v52`.
+- Se añadieron pruebas para nombre completo, respaldo, igualdad entre ambos nombres, vistas de ventas/deudas, WhatsApp y deudas sin comprador.
+
 ## 2026-11-29 — Recargo dominical en «Pagar a» manual
 
 - Las deudas manuales de «Pagar a» pendientes ahora permiten seleccionar y notificar un mensajero desde su detalle. La deuda guarda el ID, nombre y fecha de notificación; WhatsApp prepara el importe y la divisa.

@@ -816,17 +816,87 @@ function pruebasEstaticas(){
     check((await texto('.modal-title')).includes('Beto Dos') && !(await visible('#dd-edit')), 'las cobradas abren su detalle desde Historial sin ofrecer Editar');
     await p.evaluate(()=>closeModal()); await espera(350);
 
-    seccion('6b. Deuda manual agrupada con comprador');
+    seccion('6b. Nombre único del comprador en toda la interfaz y WhatsApp');
+    const presentacionComprador=await p.evaluate(()=>{
+      const c={nombre:'Pedrito',nombre_completo:'Pedrito Pérez',telefono:'+53 50000001',direccion:'Calle Prueba'};
+      const venta={id:1,comprador_nombre:'Pedrito',comprador_nombre_completo:'Pedrito Pérez',
+        cantidad_vendida:10,divisa_vendida:'USD',cantidad_recibida:20,divisa_recibida:'CUP',
+        fecha_hora:Date.now(),registra_deuda:false};
+      const mensaje=mensajeCobroParaMensajero(c,[{monto:25,divisa:'USD'}]);
+      const filaVenta=ventaRowHtml(venta);
+      const tituloDeuda=busquedaTituloRegistro('deudas',{comprador_nombre:'Pedrito',
+        comprador_nombre_completo:'Pedrito Pérez',persona:'Deuda de prueba'});
+      return {
+        completo:nombreCompradorParaMostrar(c),
+        fallback:nombreCompradorParaMostrar({nombre:'Pedrito',nombre_completo:'  '}),
+        iguales:nombreCompradorParaMostrar({nombre:'Pedrito',nombre_completo:'Pedrito'}),
+        filaComprador:entregaRowHtml('compradores',c),
+        filaVenta,
+        pickerVenta:ventaCompradorCampoHtml('test',c),
+        tituloDeuda,
+        grupo:nombreGrupoMeDeben({esGrupoVirtual:true,comprador_nombre:'Pedrito',comprador:c}),
+        snapshot:compradorSnapshot(c),
+        snapshotVenta:ventaCompradorSnapshot(c),
+        mensaje:mensaje.split('\n')
+      };
+    });
+    check(presentacionComprador.completo==='Pedrito Pérez' && presentacionComprador.fallback==='Pedrito' &&
+      presentacionComprador.iguales==='Pedrito',
+      'el nombre completo tiene prioridad, con respaldo al nombre y sin duplicar valores iguales');
+    check(presentacionComprador.filaComprador.includes('Pedrito Pérez') &&
+      !presentacionComprador.filaComprador.includes('Pedrito</div>'),
+      'el listado de compradores muestra un solo nombre');
+    check(presentacionComprador.filaVenta.includes('Pedrito Pérez') &&
+      !presentacionComprador.filaVenta.includes('Pedrito · Pedrito Pérez') &&
+      presentacionComprador.pickerVenta.includes('Pedrito Pérez'),
+      'el listado y el selector de ventas muestran el nombre completo una sola vez');
+    check(presentacionComprador.tituloDeuda==='Pedrito Pérez' && presentacionComprador.grupo==='Pedrito Pérez',
+      'el buscador y el listado agrupado de Me deben muestran el nombre completo');
+    check(presentacionComprador.snapshot.comprador_nombre==='Pedrito' &&
+      presentacionComprador.snapshot.comprador_nombre_completo==='Pedrito Pérez' &&
+      presentacionComprador.snapshotVenta.comprador_nombre==='Pedrito' &&
+      presentacionComprador.snapshotVenta.comprador_nombre_completo==='Pedrito Pérez',
+      'los snapshots de comprador en deudas y ventas conservan nombre corto y completo en campos separados');
+    check(presentacionComprador.mensaje[0]==='COBRAR A: Pedrito Pérez' &&
+      presentacionComprador.mensaje.includes('📱 +53 50000001') &&
+      presentacionComprador.mensaje.includes('🧭 Calle Prueba') &&
+      presentacionComprador.mensaje.includes('💰 25 USD'),
+      'WhatsApp coloca el nombre completo en el encabezado y conserva teléfono, dirección, monto y divisa');
+
+    seccion('6c. Deuda manual agrupada con comprador');
     const grupoDeudaId=await p.evaluate(divisa=>{
-      const c={id:nextId('compradores'),nombre:'Grupo Manual Prueba',nombre_completo:'',telefono:'',direccion:'',activo:1};
+      const c={id:nextId('compradores'),nombre:'Grupo Manual Prueba',nombre_completo:'Grupo Manual Nombre Completo',telefono:'',direccion:'',activo:1};
       DB.compradores.push(c);
       const d={id:nextId('deudas'),tipo:'me_deben',persona:c.nombre,monto:25,divisa,fecha:Date.now(),creado_en:Date.now(),
         afecta_balance:0,estado:'pendiente',fecha_cierre:null,nota:'',origen:null,origen_id:null,tipo_me_deben:0,
-        comprador_id:c.id,comprador_nombre:c.nombre,comprador_nombre_completo:'',comprador_telefono:'',comprador_direccion:''};
+        comprador_id:c.id,comprador_nombre:c.nombre,comprador_nombre_completo:c.nombre_completo,comprador_telefono:'',comprador_direccion:''};
       DB.deudas.push(d);save();return d.id;
     },D1);
     // Se viene de la pestaña Historial con el mismo hash: se vuelve a «Me deben» con su pestaña.
-    await ir('#/deudas/me_deben'); await clic('#deudas-tabs .tab[data-v="me_deben"]',350); await clicFila('#deudas-list','Grupo Manual Prueba');
+    await ir('#/deudas/me_deben'); await clic('#deudas-tabs .tab[data-v="me_deben"]',350);
+    check((await texto('#deudas-list')).includes('Grupo Manual Nombre Completo') &&
+      !(await texto('#deudas-list')).includes('Grupo Manual Prueba</div>'),
+      'el listado agrupado de Me deben muestra solo nombre completo');
+    await clicFila('#deudas-list','Grupo Manual Nombre Completo');
+    const tituloGrupoCompleto=await texto('.modal-title'), detalleGrupoCompleto=await texto('.card');
+    check(tituloGrupoCompleto.includes('Grupo Manual Nombre Completo') &&
+      detalleGrupoCompleto.includes('Grupo Manual Nombre Completo') &&
+      !detalleGrupoCompleto.includes('Grupo Manual Prueba Grupo Manual Nombre Completo'),
+      'el detalle de grupo muestra el nombre completo una sola vez');
+    await p.evaluate(()=>closeModal()); await espera(250);
+    await p.evaluate(id=>openDeudaDetalle(id,()=>route()),grupoDeudaId); await espera(300);
+    check((await texto('.modal-title')).includes('Grupo Manual Nombre Completo') &&
+      (await texto('.card')).includes('Grupo Manual Nombre Completo'),
+      'el detalle individual de deuda muestra el nombre completo como comprador');
+    await p.evaluate(()=>closeModal()); await espera(250);
+    const compradorGrupoId=await p.evaluate(id=>DB.deudas.find(d=>d.id===id)?.comprador_id,grupoDeudaId);
+    await p.evaluate(id=>openEntregaDetalle('compradores',id,()=>route()),compradorGrupoId); await espera(300);
+    check((await texto('.modal-title')).includes('Grupo Manual Nombre Completo') &&
+      (await texto('.card')).includes('Grupo Manual Nombre Completo') &&
+      !(await texto('.card')).includes('Grupo Manual Prueba Grupo Manual Nombre Completo'),
+      'el detalle de la ficha de comprador muestra un solo nombre');
+    await p.evaluate(()=>closeModal()); await espera(250);
+    await ir('#/deudas/me_deben'); await clic('#deudas-tabs .tab[data-v="me_deben"]',350); await clicFila('#deudas-list','Grupo Manual Nombre Completo');
     check(await visible('[data-edit-deuda]'),'el detalle de un grupo ofrece editar los registros manuales pendientes');
     await clic(`[data-edit-deuda="${grupoDeudaId}"]`,250);
     await escribir('#de-monto','30'); await clic('#de-save',350);
@@ -834,7 +904,18 @@ function pruebasEstaticas(){
       'la edición desde un grupo actualiza únicamente su registro manual');
     await p.evaluate(()=>closeModal()); await espera(350);
 
-    seccion('6c. Deuda manual pendiente en «Pagar a»');
+    const deudaMeDebenSinComprador=await p.evaluate(divisa=>{
+      const d={id:nextId('deudas'),tipo:'me_deben',persona:'Registro sin comprador',monto:4,divisa,
+        fecha:Date.now(),creado_en:Date.now(),afecta_balance:0,estado:'pendiente',fecha_cierre:null,
+        nota:'',origen:null,origen_id:null,tipo_me_deben:MEDEBEN_INFORMATIVO};
+      DB.deudas.push(d);save();return d.id;
+    },D1);
+    await p.evaluate(id=>openDeudaDetalle(id,()=>route()),deudaMeDebenSinComprador); await espera(300);
+    check(!(await visible('#dd-mensajero-btn')) && !(await visible('#ddg-mensajero')),
+      'una deuda de Me deben sin comprador no ofrece enviar al mensajero');
+    await p.evaluate(()=>closeModal()); await espera(300);
+
+    seccion('6d. Deuda manual pendiente en «Pagar a»');
     await ir('#/deudas/pagar_a'); await clic('#fab-add-deuda');
     await escribir('#df-persona','Deuda Manual Pagar'); await escribir('#df-monto','35');
     await p.evaluate(d=>{document.getElementById('df-divisa').value=d;},D1);
@@ -848,26 +929,30 @@ function pruebasEstaticas(){
       'editar «Pagar a» permite modificar monto y descuento al pagar');
     await p.evaluate(()=>closeModal()); await espera(350);
 
-    seccion('6d. Tarifa del mensajero en «Me deben» (una vez por viaje)');
+    seccion('6e. Tarifa del mensajero en «Me deben» (una vez por viaje)');
     const viaje=await p.evaluate(({d1,d2})=>{
-      const c={id:nextId('compradores'),nombre:'Viaje Prueba',nombre_completo:'',telefono:'+53 5 7778888',direccion:'Calle V',activo:1};
+      const c={id:nextId('compradores'),nombre:'Viaje Prueba',nombre_completo:'Viaje Prueba Nombre Completo',telefono:'+53 5 7778888',direccion:'Calle V',activo:1};
       DB.compradores.push(c);
       const m=DB.mensajeros.find(x=>x.nombre==='Tito Tarifa'); m.tarifa=50; m.divisa_descuento=d1;
       const nueva=(monto,divisa)=>{const d={id:nextId('deudas'),tipo:'me_deben',persona:c.nombre,monto,divisa,fecha:Date.now(),creado_en:Date.now(),
         afecta_balance:0,estado:'pendiente',fecha_cierre:null,nota:'',origen:null,origen_id:null,tipo_me_deben:MEDEBEN_SUMAR_AL_COBRAR,
-        comprador_id:c.id,comprador_nombre:c.nombre,comprador_nombre_completo:'',comprador_telefono:c.telefono,comprador_direccion:c.direccion};
+        comprador_id:c.id,comprador_nombre:c.nombre,comprador_nombre_completo:c.nombre_completo,comprador_telefono:c.telefono,comprador_direccion:c.direccion};
         DB.deudas.push(d);return d.id;};
       const ids=[nueva(100,d1),nueva(20,d1),nueva(7,d2)];
       save();return {ids,tito:m.id};
     },{d1:D1,d2:D2});
     await ir('#/deudas/me_deben'); await clic('#deudas-tabs .tab[data-v="me_deben"]',350);
-    await clicFila('#deudas-list','Viaje Prueba');
+    await clicFila('#deudas-list','Viaje Prueba Nombre Completo');
     await clic('#ddg-mensajero',300); await clic(`#sel-ent-list [data-pick="${viaje.tito}"]`,400);
     check(await p.evaluate(ids=>ids.every(id=>DB.deudas.find(d=>d.id===id).mensajero_notificado_id!=null),viaje.ids),
       'el aviso al mensajero marca todas las divisas pendientes del comprador verificado');
-    check((await mensajeDe(await ultimoEnlace())).includes(`💰 120 ${D1}`) &&
-      (await mensajeDe(await ultimoEnlace())).includes(`💰 7 ${D2}`),
-      'el mensaje al mensajero consolida los importes pendientes de todas las divisas del comprador');
+    const mensajeCobroGrupo=await mensajeDe(await ultimoEnlace());
+    check(mensajeCobroGrupo.split('\n')[0]==='COBRAR A: Viaje Prueba Nombre Completo' &&
+      !mensajeCobroGrupo.includes('Viaje Prueba Viaje Prueba Nombre Completo'),
+      'el WhatsApp de grupo usa solo nombre completo en «Cobrar a»');
+    check(mensajeCobroGrupo.includes('📱 +53 5 7778888') && mensajeCobroGrupo.includes('🧭 Calle V') &&
+      mensajeCobroGrupo.includes(`💰 120 ${D1}`) && mensajeCobroGrupo.includes(`💰 7 ${D2}`),
+      'el mensaje conserva teléfono, dirección e importes consolidados de todas las divisas');
     await p.evaluate(()=>closeModal()); await espera(350);
     let vj1=await saldo(D1), vj2=await saldo(D2);
     // Cobro del grupo en D1 (dos deudas): +120 y −50 de tarifa, una sola vez.
@@ -896,7 +981,7 @@ function pruebasEstaticas(){
     check(await saldo(D1)===vj1 && await saldo(D2)===vj2,'eliminar el último registro del viaje revierte la tarifa');
     await ir('#/panel');
 
-    seccion('6e. Compradores con nombres iguales y grupos no verificados');
+    seccion('6f. Compradores con nombres iguales y grupos no verificados');
     const identidadComprador=await p.evaluate(divisa=>{
       const crearComprador=()=>{const c={id:nextId('compradores'),nombre:'José Pérez',nombre_completo:'',telefono:'',direccion:'',activo:1};DB.compradores.push(c);return c;};
       const c1=crearComprador(),c2=crearComprador();
@@ -926,7 +1011,7 @@ function pruebasEstaticas(){
     check(notificacionPorIdentidad[0] && !notificacionPorIdentidad[1] && !notificacionPorIdentidad[2],
       'notificar un grupo al mensajero solo marca las deudas que pertenecen a ese grupo');
 
-    seccion('6f. Grupo con identidad no verificada: avisar al mensajero');
+    seccion('6g. Grupo con identidad no verificada: avisar al mensajero');
     const idLegacy=await p.evaluate(d1=>{
       const nueva=()=>{const d={id:nextId('deudas'),tipo:'me_deben',persona:'Legado Sin Id',monto:5,divisa:d1,fecha:Date.now(),creado_en:Date.now(),
         afecta_balance:0,estado:'pendiente',fecha_cierre:null,nota:'',origen:null,origen_id:null,tipo_me_deben:MEDEBEN_INFORMATIVO,comprador_nombre:'Legado Sin Id'};
@@ -942,7 +1027,7 @@ function pruebasEstaticas(){
     await p.evaluate(()=>{closeModal();}); await espera(300); await p.evaluate(()=>{closeModal();}); await espera(300);
     await ir('#/panel');
 
-    seccion('6g. Borrar entrega pendiente, divisa inexistente, divisa de mensajeros e informe de tarifas');
+    seccion('6h. Borrar entrega pendiente, divisa inexistente, divisa de mensajeros e informe de tarifas');
     const titoId=await p.evaluate(d1=>{const m=DB.mensajeros.find(x=>x.nombre==='Tito Tarifa');m.tarifa=50;m.divisa_descuento=d1;save();return m.id;},D1);
     async function deudaPendienteNueva(){
       await nuevoEnvio({descuenta:0, destinatario:true});
@@ -996,7 +1081,7 @@ function pruebasEstaticas(){
       'la divisa se borra y el mensajero pasa a la divisa elegida');
     await ir('#/panel');
 
-    seccion('6h. Mensaje al cliente con «Recibe:» en envíos de dos destinatarios');
+    seccion('6i. Mensaje al cliente con «Recibe:» en envíos de dos destinatarios');
     const msgDos=await p.evaluate(()=>{
       const dest={rol:'cliente',persona:{nombre:'Cliente Ficticio',telefono:'+53 50000001'}};
       const envio={cantidad_enviada:50,moneda:'USD',entregas:[

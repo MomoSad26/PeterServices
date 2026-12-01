@@ -30,13 +30,25 @@ function mensajeroPorId(id){ return id==null ? null : (DB.mensajeros||[]).find(m
 function compradorPorId(id){ return id==null ? null : (DB.compradores||[]).find(c=>c.id===id) || null; }
 function compradorActivoPorId(id){ const c=compradorPorId(id); return c && c.activo ? c : null; }
 function compradoresActivos(){ return entregasActivos('compradores'); }
+// Prioriza el nombre completo; el nombre corto se conserva como respaldo.
+// Esta función es solo de presentación y no modifica los snapshots guardados.
+function nombreCompradorParaMostrar(comprador){
+  if(!comprador)return '';
+  const completo=String(comprador.nombre_completo || comprador.comprador_nombre_completo || '').trim();
+  const nombre=String(comprador.nombre || comprador.comprador_nombre || '').trim();
+  return completo || nombre;
+}
 function compradorSnapshot(c){
   return c ? {comprador_id:c.id, comprador_nombre:c.nombre||'', comprador_nombre_completo:c.nombre_completo||'', comprador_telefono:c.telefono||'', comprador_direccion:c.direccion||''}
     : {comprador_id:null, comprador_nombre:'', comprador_nombre_completo:'', comprador_telefono:'', comprador_direccion:''};
 }
 function nombreCompradorDeVenta(v){
   if(!v) return '';
-  return v.comprador_nombre || compradorPorId(v.comprador_id)?.nombre || '';
+  const actual=compradorPorId(v.comprador_id);
+  return nombreCompradorParaMostrar({
+    nombre:v.comprador_nombre || actual?.nombre || '',
+    nombre_completo:v.comprador_nombre_completo || actual?.nombre_completo || ''
+  });
 }
 function nombreCompletoCompradorDeVenta(v){
   if(!v) return '';
@@ -50,12 +62,13 @@ function destinatarioSubtitulo(d){
   return partes.join(' · ') || 'Sin dirección';
 }
 function entregaRowHtml(tipo, x){
+  const nombre=tipo==='compradores'?nombreCompradorParaMostrar(x):x.nombre;
   const sub = tipo==='destinatarios' ? destinatarioSubtitulo(x) : (x.telefono || 'Sin teléfono');
   return `
     <div class="list-item" data-id="${x.id}">
       <div class="avatar">${tipo==='mensajeros' ? '🛵' : initials(x.nombre)}</div>
       <div class="li-main">
-        <div class="li-title">${escapeHtml(x.nombre)}</div>
+        <div class="li-title">${escapeHtml(nombre)}</div>
         <div class="li-sub">${escapeHtml(sub)}</div>
       </div>
     </div>`;
@@ -273,17 +286,20 @@ function openEntregaDetalle(tipo, id, onChange){
   const x = tipo==='destinatarios' ? destinatarioPorId(id) : (tipo==='mensajeros' ? mensajeroPorId(id) : compradorPorId(id));
   if(!x) return;
   const fila = (k, v)=> `<div class="sumrow"><span class="k">${k}</span><span class="v" style="white-space:pre-line;">${escapeHtml(v || '—')}</span></div>`;
-  const filas = tipo==='destinatarios' || tipo==='compradores'
+  const filas = tipo==='destinatarios'
     ? fila('Nombre', x.nombre) + fila('Nombre completo', x.nombre_completo) + fila('Carnet de identidad', x.carnet) +
       fila('Teléfono', x.telefono) + fila('Dirección', x.direccion) + fila('Nota', x.nota) + fila('Registrado', fmtDate(x.fecha_registro))
-    : fila('Nombre', x.nombre) + fila('Teléfono', x.telefono) +
+    : tipo==='compradores'
+      ? fila('Comprador', nombreCompradorParaMostrar(x)) + fila('Carnet de identidad', x.carnet) +
+        fila('Teléfono', x.telefono) + fila('Dirección', x.direccion) + fila('Nota', x.nota) + fila('Registrado', fmtDate(x.fecha_registro))
+      : fila('Nombre', x.nombre) + fila('Teléfono', x.telefono) +
       (x.tarifa!=null ? fila('Tarifa', fmtMoney(x.tarifa)) : '') +
       fila('Recargo dominical', fmtMoney(x.recargo_dominical ?? 100)) +
       fila('Aplica recargo dominical', x.aplica_recargo_dominical ? 'Sí' : 'No') +
       (x.divisa_descuento ? fila('Divisa de descuento', nombreDivisaVisible(x.divisa_descuento)) : '') +
       fila('Nota', x.nota) + fila('Registrado', fmtDate(x.fecha_registro));
   openModal(`
-    <div class="modal-title">${cfg.icono} ${escapeHtml(x.nombre)}</div>
+    <div class="modal-title">${cfg.icono} ${escapeHtml(tipo==='compradores'?nombreCompradorParaMostrar(x):x.nombre)}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">${filas}</div>
     <div class="modal-actions">
       <button class="btn btn-outline btn-block" id="ent-cerrar">Cerrar</button>
@@ -300,7 +316,7 @@ function openEntregaDetalle(tipo, id, onChange){
   };
   document.getElementById('ent-eliminar').onclick = ()=>{
     closeModal();
-    confirmDialog(`¿Eliminar al ${cfg.singular} ${escapeHtml(x.nombre)}? Los envíos en los que aparece conservan su nombre como historial.`, ()=>{
+    confirmDialog(`¿Eliminar al ${cfg.singular} ${escapeHtml(tipo==='compradores'?nombreCompradorParaMostrar(x):x.nombre)}? Los envíos en los que aparece conservan su nombre como historial.`, ()=>{
       eliminarConDeshacer(cfg.eliminado, ()=>{ x.activo = 0; save(); });
       onChange && onChange();
     });
@@ -313,7 +329,7 @@ function openSelectorComprador(onPick){
     let items=compradoresActivos().filter(c=>coincideBusqueda(c.nombre,filtro));
     if(normalizarTexto(filtro)) items.sort((a,b)=>rangoCoincidencia(a.nombre,filtro)-rangoCoincidencia(b.nombre,filtro)||a.nombre.localeCompare(b.nombre,'es'));
     if(!items.length) return `<div class="empty-state"><div class="ei">🔍</div>${normalizarTexto(filtro)?'Sin resultados':'Aún no hay compradores registrados'}</div>`;
-    return items.map(c=>`<div class="list-item" data-pick="${c.id}"><div class="avatar">${initials(c.nombre)}</div><div class="li-main"><div class="li-title">${escapeHtml(c.nombre)}</div><div class="li-sub">${escapeHtml(c.nombre_completo||c.telefono||'')}</div></div></div>`).join('');
+    return items.map(c=>`<div class="list-item" data-pick="${c.id}"><div class="avatar">${initials(c.nombre)}</div><div class="li-main"><div class="li-title">${escapeHtml(nombreCompradorParaMostrar(c))}</div><div class="li-sub">${escapeHtml(c.telefono||'')}</div></div></div>`).join('');
   }
   openModal(`
     <div class="modal-title">Seleccionar comprador</div>

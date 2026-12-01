@@ -39,7 +39,7 @@ function ventaCompradorSnapshot(comprador){
 }
 function ventaCompradorCampoHtml(prefijo, comprador){
   return `<div style="display:flex;gap:8px;align-items:center;">
-    <button type="button" class="picker" style="flex:1;display:flex;justify-content:space-between;align-items:center;" id="${prefijo}-comprador-picker"><span>${escapeHtml(comprador?.nombre||'Seleccionar comprador')}</span><span>🔍</span></button>
+    <button type="button" class="picker" style="flex:1;display:flex;justify-content:space-between;align-items:center;" id="${prefijo}-comprador-picker"><span>${escapeHtml(comprador?nombreCompradorParaMostrar(comprador):'Seleccionar comprador')}</span><span>🔍</span></button>
     ${comprador?`<button type="button" class="btn btn-outline" id="${prefijo}-comprador-clear">Quitar</button>`:''}
   </div>`;
 }
@@ -136,7 +136,7 @@ function openVentaDetalle(id, onChange, opts={}){
       <div class="sumrow"><span class="k">Cantidad recibida</span><span class="v">${fmtMoney(v.cantidad_recibida)} ${escapeDivisa(v.divisa_recibida)}</span></div>
       <div class="sumrow"><span class="k">Fecha y hora</span><span class="v">${fmtDate(v.fecha_hora)}</span></div>
       <div class="sumrow"><span class="k">Estado</span><span class="v">${ventaEstado(v)}</span></div>
-      ${nombreCompradorDeVenta(v)?`<div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(nombreCompradorDeVenta(v))}${nombreCompletoCompradorDeVenta(v)?` · ${escapeHtml(nombreCompletoCompradorDeVenta(v))}`:''}</span></div>`:''}
+      ${nombreCompradorDeVenta(v)?`<div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(nombreCompradorDeVenta(v))}</span></div>`:''}
       <div class="sumrow"><span class="k">Nota</span><span class="v">${escapeHtml(v.nota || 'Sin nota')}</span></div>
     </div>
     <div class="modal-actions">

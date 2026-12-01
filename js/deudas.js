@@ -400,7 +400,7 @@ function openDeudaForm(tipo, onSaved){
       const wrap=document.getElementById('df-comprador-wrap');
       wrap.innerHTML=`<div style="display:flex;gap:8px;"><button type="button" class="picker" style="flex:1" id="df-comprador-picker">${escapeHtml(nombreCompradorParaMostrar(c))}</button><button type="button" class="btn btn-outline" id="df-comprador-clear">Quitar</button></div>`;
       document.getElementById('df-comprador-picker').onclick=()=>openSelectorComprador(n=>{compradorManual=n;document.getElementById('df-persona').value=nombreCompradorParaMostrar(n);document.getElementById('df-comprador-picker').textContent=nombreCompradorParaMostrar(n);});
-      document.getElementById('df-comprador-clear').onclick=()=>{compradorManual=null;wrap.innerHTML='<button type="button" class="picker" id="df-comprador-picker">Seleccionar comprador</button>';document.getElementById('df-comprador-picker').onclick=()=>openSelectorComprador(n=>{compradorManual=n;document.getElementById('df-persona').value=n.nombre;document.getElementById('df-comprador-picker').textContent=n.nombre;});};
+      document.getElementById('df-comprador-clear').onclick=()=>{compradorManual=null;wrap.innerHTML='<button type="button" class="picker" id="df-comprador-picker">Seleccionar comprador</button>';document.getElementById('df-comprador-picker').onclick=()=>openSelectorComprador(n=>{compradorManual=n;document.getElementById('df-persona').value=nombreCompradorParaMostrar(n);document.getElementById('df-comprador-picker').textContent=nombreCompradorParaMostrar(n);});};
     });
   }
   let afectaBalance = 0;

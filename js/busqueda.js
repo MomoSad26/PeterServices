@@ -185,7 +185,7 @@ function busquedaTituloRegistro(seccion,r){
   if(seccion==='ventas') return `${fmtMoney(r.cantidad_vendida)} ${nombreDivisaVisible(r.divisa_vendida)} → ${fmtMoney(r.cantidad_recibida)} ${nombreDivisaVisible(r.divisa_recibida)}`;
   if(seccion==='compras') return `${fmtMoney(r.cantidad_pagada)} ${nombreDivisaVisible(r.divisa_pagada)} → ${fmtMoney(r.cantidad_comprada)} ${nombreDivisaVisible(r.divisa_comprada)}`;
   if(seccion==='gastos') return r.concepto||'Gasto';
-  if(seccion==='deudas') return r.comprador_nombre||r.persona||'Deuda';
+  if(seccion==='deudas') return nombreCompradorParaMostrar(r)||r.persona||'Deuda';
   if(seccion==='transferencias') return `${fmtMoney(r.cantidad_origen)} ${nombreDivisaVisible(r.divisa_origen)} → ${fmtMoney(r.cantidad_destino)} ${nombreDivisaVisible(r.divisa_destino)}`;
   return 'Registro';
 }

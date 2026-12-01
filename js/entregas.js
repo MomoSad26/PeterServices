@@ -316,7 +316,7 @@ function openEntregaDetalle(tipo, id, onChange){
   };
   document.getElementById('ent-eliminar').onclick = ()=>{
     closeModal();
-    confirmDialog(`¿Eliminar al ${cfg.singular} ${escapeHtml(x.nombre)}? Los envíos en los que aparece conservan su nombre como historial.`, ()=>{
+    confirmDialog(`¿Eliminar al ${cfg.singular} ${escapeHtml(tipo==='compradores'?nombreCompradorParaMostrar(x):x.nombre)}? Los envíos en los que aparece conservan su nombre como historial.`, ()=>{
       eliminarConDeshacer(cfg.eliminado, ()=>{ x.activo = 0; save(); });
       onChange && onChange();
     });

@@ -35,6 +35,7 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
 - Deudas: edición restringida a registros manuales pendientes en «Me deben» y
   «Pagar a», incluidos los agrupados por comprador; las automáticas y cerradas
   no ofrecen Editar. También se comprueban cobro, eliminación y Deshacer.
+- Compradores y «Me deben»: nombre completo como presentación preferida y nombre corto como respaldo en listados, detalles, selector, ventas, buscador y WhatsApp «Cobrar a»; no concatenar los dos campos, conservar snapshots/agrupación y no ofrecer mensajero en deudas sin comprador.
 - Tarifas de mensajeros: recargo dominical configurable (100 por defecto,
   desactivado por defecto), corte de actualización, fecha local de pago/cobro,
   exclusión de operaciones anteriores, tarifa cero, checkbox desactivado,

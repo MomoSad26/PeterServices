@@ -286,7 +286,8 @@ function pruebasEstaticas(){
       'la advertencia de exceso también aparece en el resumen y permite confirmar');
     await clic('#es-volver',200);
     await escribir('#ef-entregas-list [data-cant-split="1"]','10');
-    check((await texto('#ef-reparto-notice')).includes('90') &&
+    // 100 global − (80 + 10) = 10 sin asignar.
+    check((await texto('#ef-reparto-notice')).includes('Quedan 10') &&
       (await texto('#ef-reparto-notice')).includes('sin asignar') &&
       !(await p.locator('#ef-revisar').isDisabled()),
       'la suma inferior muestra el monto exacto sin asignar y no bloquea guardar');
@@ -660,6 +661,8 @@ function pruebasEstaticas(){
         desactivado:caso(new Date(2026,10,28,12).getTime(),domingo,false),
         cero:caso(new Date(2026,10,28,12).getTime(),domingo,true,0)
       };
+      // El caso «cero» deja la tarifa en 0: se restaura antes del grupo.
+      m.tarifa=50;m.aplica_recargo_dominical=true;
       const aviso=new Date(2026,10,29,10).getTime();
       const nuevo={id:-7002,tipo:'me_deben',origen:null,creado_en:new Date(2026,10,28,12).getTime(),mensajero_notificado_id:id,mensajero_notificado_fecha:aviso,fecha_cierre:domingo};
       const viejo={id:-7003,tipo:'me_deben',origen:null,creado_en:new Date(2026,10,28,13).getTime(),mensajero_notificado_id:id,mensajero_notificado_fecha:aviso,fecha_cierre:domingo};
@@ -878,7 +881,7 @@ function pruebasEstaticas(){
       !(await texto('#deudas-list')).includes('Grupo Manual Prueba</div>'),
       'el listado agrupado de Me deben muestra solo nombre completo');
     await clicFila('#deudas-list','Grupo Manual Nombre Completo');
-    const tituloGrupoCompleto=await texto('.modal-title'), detalleGrupoCompleto=await texto('.card');
+    const tituloGrupoCompleto=await texto('.modal-title'), detalleGrupoCompleto=await p.evaluate(()=>{const v=[...document.querySelectorAll('.modal-backdrop .card')].filter(e=>e.getClientRects().length);return v.map(e=>e.textContent).join(' ');});
     check(tituloGrupoCompleto.includes('Grupo Manual Nombre Completo') &&
       detalleGrupoCompleto.includes('Grupo Manual Nombre Completo') &&
       !detalleGrupoCompleto.includes('Grupo Manual Prueba Grupo Manual Nombre Completo'),
@@ -886,14 +889,14 @@ function pruebasEstaticas(){
     await p.evaluate(()=>closeModal()); await espera(250);
     await p.evaluate(id=>openDeudaDetalle(id,()=>route()),grupoDeudaId); await espera(300);
     check((await texto('.modal-title')).includes('Grupo Manual Nombre Completo') &&
-      (await texto('.card')).includes('Grupo Manual Nombre Completo'),
+      (await texto('.modal-backdrop .card')).includes('Grupo Manual Nombre Completo'),
       'el detalle individual de deuda muestra el nombre completo como comprador');
     await p.evaluate(()=>closeModal()); await espera(250);
     const compradorGrupoId=await p.evaluate(id=>DB.deudas.find(d=>d.id===id)?.comprador_id,grupoDeudaId);
     await p.evaluate(id=>openEntregaDetalle('compradores',id,()=>route()),compradorGrupoId); await espera(300);
     check((await texto('.modal-title')).includes('Grupo Manual Nombre Completo') &&
-      (await texto('.card')).includes('Grupo Manual Nombre Completo') &&
-      !(await texto('.card')).includes('Grupo Manual Prueba Grupo Manual Nombre Completo'),
+      (await texto('.modal-backdrop .card')).includes('Grupo Manual Nombre Completo') &&
+      !(await texto('.modal-backdrop .card')).includes('Grupo Manual Prueba Grupo Manual Nombre Completo'),
       'el detalle de la ficha de comprador muestra un solo nombre');
     await p.evaluate(()=>closeModal()); await espera(250);
     await ir('#/deudas/me_deben'); await clic('#deudas-tabs .tab[data-v="me_deben"]',350); await clicFila('#deudas-list','Grupo Manual Nombre Completo');

@@ -1,3 +1,11 @@
+## 2026-12-02 — Revisión de las actualizaciones del 29–30/11
+
+- Revisados el reparto automático de entregas, la retirada de Precio especial, el recargo dominical de mensajeros (también en «Pagar a» manual) y la corrección del nombre del comprador. La lógica de la app está bien; los 5 fallos de la suite eran de las propias pruebas:
+  - 5a.2 esperaba «90» sin asignar cuando lo correcto es 10 (100 − 80 − 10).
+  - 5f reutilizaba el mensajero con tarifa 0 del caso anterior en el caso de grupo.
+  - 6c leía la última tarjeta visible de la página (Total por cobrar) en lugar de la del modal.
+- Suite: 217 comprobaciones OK. Sin cambios en la app ni en la caché. No se compiló APK.
+
 ## 2026-11-30 — Nombre del comprador sin duplicación
 
 - «Cobrar a» ahora escribe el encabezado en una sola línea: `COBRAR A: [nombre]`. Usa `nombre_completo` si tiene contenido; en caso contrario usa `nombre`. Se mantienen teléfono, dirección, importes y divisas.

@@ -1381,7 +1381,7 @@ function pruebasEstaticas(){
         ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',fecha_hora:e.fecha_hora,nota:'',
         cantidad_entrega_global:9,divisa_entrega_global:divisa,
         entregas:[{id:'split-edicion-1',cantidad:5,divisa},{id:'split-edicion-2',cantidad:4,divisa}],
-        ganancias_adicionales:[],descuenta_ahora:1};
+        ganancias_adicionales:[],descuenta_ahora:0};
       guardarEdicionEnvio(e,nuevo);
       const deudas=DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id);
       const grupo=obtenerGruposPagarATrabajadores().find(g=>g.trabajador_id===t.id);

@@ -1368,7 +1368,8 @@ function pruebasEstaticas(){
 
     const edicionTrabajador=await fondoApp.p.evaluate((divisa)=>{
       const t={id:nextId('trabajadores'),nombre:'Trabajador Edicion',telefono:'5550004',activo:1,con_fondo:false,fondo:{},historial_fondo:[]};
-      DB.trabajadores.push(t);
+      const tNuevo={id:nextId('trabajadores'),nombre:'Trabajador Edicion Nuevo',telefono:'5550005',activo:1,con_fondo:false,fondo:{},historial_fondo:[]};
+      DB.trabajadores.push(t,tNuevo);
       const e={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:10,moneda:'USD',
         precio:1,ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',cotizado_a:null,nota:'',
         cantidad_entrega_global:5,divisa_entrega_global:divisa,cantidad_pagada:5,divisa_entrega:divisa,
@@ -1377,18 +1378,18 @@ function pruebasEstaticas(){
       openEnvioEditModal(e.id,()=>{});
       const campoOculto=!document.getElementById('ee-descuenta');
       closeModal();
-      const nuevo={entity:t,entityTipo:'trabajador',cantidad_enviada:10,moneda:'USD',precio:1,cotizado_a:null,
+      const nuevo={entity:tNuevo,entityTipo:'trabajador',cantidad_enviada:10,moneda:'USD',precio:1,cotizado_a:null,
         ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',fecha_hora:e.fecha_hora,nota:'',
         cantidad_entrega_global:9,divisa_entrega_global:divisa,
         entregas:[{id:'split-edicion-1',cantidad:5,divisa},{id:'split-edicion-2',cantidad:4,divisa}],
         ganancias_adicionales:[],descuenta_ahora:0};
       guardarEdicionEnvio(e,nuevo);
       const deudas=DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id);
-      const grupo=obtenerGruposPagarATrabajadores().find(g=>g.trabajador_id===t.id);
-      return {campoOculto,descuento:e.descuenta_ahora,deudas:deudas.length,vinculadas:deudas.every(d=>d.trabajador_id===t.id),grupo:grupo?.items.length||0};
+      const grupo=obtenerGruposPagarATrabajadores().find(g=>g.trabajador_id===tNuevo.id);
+      return {campoOculto,descuento:e.descuenta_ahora,deudas:deudas.length,vinculadas:deudas.every(d=>d.trabajador_id===tNuevo.id),trabajadorActualizado:e.trabajador_id===tNuevo.id,grupo:grupo?.items.length||0};
     },D1);
     check(edicionTrabajador.campoOculto&&edicionTrabajador.descuento===0&&edicionTrabajador.deudas===2&&
-      edicionTrabajador.vinculadas&&edicionTrabajador.grupo===2,
+      edicionTrabajador.vinculadas&&edicionTrabajador.trabajadorActualizado&&edicionTrabajador.grupo===2,
       'editar envíos de trabajadores no permite descuento inmediato y vincula nuevos splits al trabajador y su grupo');
 
     await fondoApp.p.evaluate(([divisa,id])=>{

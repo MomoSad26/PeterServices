@@ -36,7 +36,13 @@ function registrarMovimientoFondoConBalance(t,tipoFondo,divisa,importe,nota){
 function trabajadorFondoEsAnteriorALaDeuda(t,d){
   if(!t||!d||d.fondo_exceso_trabajador)return false;asegurarFondoTrabajador(t);
   const fechaDeuda=Number(d.creado_en||d.fecha||0);
-  return !!fechaDeuda&&t.historial_fondo.some(m=>m.tipo==='dar_fondo'&&m.divisa===d.divisa&&Number(m.fecha||0)>fechaDeuda);
+  if(!fechaDeuda)return false;
+  // El fondo es posterior a la deuda solo si la primera entrega para esa
+  // divisa ocurrió después de crearla; una recarga posterior no vuelve
+  // retroactivamente elegibles deudas creadas cuando ya había fondo.
+  const entregas=t.historial_fondo.filter(m=>m.tipo==='dar_fondo'&&m.divisa===d.divisa)
+    .map(m=>Number(m.fecha||0)).filter(n=>Number.isFinite(n)&&n>0);
+  return entregas.length>0&&Math.min(...entregas)>fechaDeuda;
 }
 function deudaPuedeDescontarseDeFondo(d,t){
   return !!(d&&d.tipo==='pagar_a'&&d.estado==='pendiente'&&t&&t.con_fondo&&

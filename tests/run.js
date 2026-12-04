@@ -1404,7 +1404,7 @@ function pruebasEstaticas(){
     const respaldoFondo=await fondoApp.p.evaluate((divisa,id)=>{
       const base={divisas:[{id:1,nombre:divisa}],clientes:[],trabajadores:[],envios:[],ventas:[],compras:[],gastos:[],in_out:[],deudas:[]};
       let divisaInvalida=false,historialInvalido=false,fondoInconsistente=false,conflictoFusion=false,estadoIgual=false;
-      try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',fondo:{OTRA:3}}]});}catch(e){divisaInvalida=true;}
+      try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',con_fondo:true,fondo:{OTRA:3}}]});}catch(e){divisaInvalida=true;}
       try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',historial_fondo:[{tipo:'desconocido',divisa,fecha:Date.now(),importe:1}]}]});}catch(e){historialInvalido=true;}
       try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',con_fondo:false,fondo:{[divisa]:2}}]});}catch(e){fondoInconsistente=true;}
       const local=DB.trabajadores.find(t=>t.id===id);

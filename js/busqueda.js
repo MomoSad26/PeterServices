@@ -144,7 +144,6 @@ function busquedaInfoRegistro(seccion,r){
       montos(r.monto);
     }
   }
-  }
   return info;
 }
 function busquedaRegistroCoincide(seccion,registro,consulta){
@@ -217,7 +216,7 @@ function busquedaDefiniciones(){
   ];
 }
 function busquedaRegistroFechaOrden(seccion,r){
-  const ts=seccion==='deudas'?(r.creado_en||r.fecha||0):(r.fecha_hora||r.fecha_registro||0);
+  const ts=seccion==='deudas'?(r.esGrupoPagarA?r.fecha_ultima:(r.creado_en||r.fecha||0)):(r.fecha_hora||r.fecha_registro||0);
   return Number(ts)||0;
 }
 function buscarEnSecciones(consulta){

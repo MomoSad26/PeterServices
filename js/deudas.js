@@ -324,8 +324,9 @@ function renderDeudas(content, presetParam){
     if(modoBusqueda){
       document.getElementById('deudas-totales').innerHTML='';
       document.getElementById('deudas-pag').innerHTML='';
-      const items=DB.deudas.filter(d=>busquedaRegistroCoincide('deudas',d,busquedaFiltroLista.consulta))
-        .sort((a,b)=>(Number(b.creado_en||b.fecha||0)-Number(a.creado_en||a.fecha||0)));
+      const items=[...(DB.deudas||[]),...obtenerGruposPagarATrabajadores().map(g=>({...g,id:g.trabajador_id}))]
+        .filter(d=>busquedaRegistroCoincide('deudas',d,busquedaFiltroLista.consulta))
+        .sort((a,b)=>(Number(b.esGrupoPagarA?b.fecha_ultima:(b.creado_en||b.fecha||0))-Number(a.esGrupoPagarA?a.fecha_ultima:(a.creado_en||a.fecha||0))));
       el.innerHTML=items.length ? items.map(deudaRowHtml).join('') : emptyState('🤝','No se encontraron deudas con esos criterios.');
       aplicarZebra(el,items.length);
     }else{

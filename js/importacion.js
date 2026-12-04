@@ -55,8 +55,10 @@ function validarRespaldoImportable(incoming){
         });
       }
       if(nombre==='deudas'&&registro.fondo_sin_saldo_al_crear!==undefined&&
-         (typeof registro.fondo_sin_saldo_al_crear!=='boolean'||!registro.fondo_exceso_trabajador)){
-        throw new Error('La marca de saldo inicial solo puede pertenecer a un faltante de fondo de trabajador y debe ser booleana.');
+         (typeof registro.fondo_sin_saldo_al_crear!=='boolean'||!registro.fondo_exceso_trabajador||
+          typeof registro.fondo_sin_saldo_divisa!=='string'||!registro.fondo_sin_saldo_divisa.trim()||
+          !(incoming.divisas||[]).some(d=>String(d?.nombre||'')===registro.fondo_sin_saldo_divisa))){
+        throw new Error('La marca de saldo inicial solo puede pertenecer a un faltante de fondo de trabajador y debe incluir una divisa válida.');
       }
       if(nombre==='divisas'){
         if(typeof registro.nombre!=='string' || !registro.nombre.trim()){

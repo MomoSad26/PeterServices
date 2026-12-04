@@ -140,7 +140,8 @@ function deudaEnvioDescuentaBalance(deuda,envio){
   if(deuda?.pagada_desde_fondo_trabajador)return false;
   // El faltante de un envío cubierto parcialmente por el fondo no está
   // prefinanciado y siempre se paga con dinero del balance general.
-  if(deuda?.fondo_exceso_trabajador&&(Number(deuda.fondo_cubierto_al_crear||0)>0||deuda.fondo_sin_saldo_al_crear===false))return true;
+  if(deuda?.fondo_exceso_trabajador&&(Number(deuda.fondo_cubierto_al_crear||0)>0||
+    (deuda.fondo_cubierto_al_crear===undefined&&deuda.fondo_sin_saldo_al_crear===false)))return true;
   if(!envio)return true;
   const resolucion=resolverEntregaEnvioDeDeuda(deuda,envio);
   if(resolucion.estado==='ambigua')return false;

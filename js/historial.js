@@ -349,11 +349,11 @@ function openEnvioEditModal(id,onSaved){
     <label class="field-label">GANANCIAS ADICIONALES</label>
     ${gananciasAdicionalesEnvioHtml('ee')}
 
-    <label class="field-label">Descontar divisa pagada del balance general al pagar</label>
+    ${esTrabajador?'':`    <label class="field-label">Descontar divisa pagada del balance general al pagar</label>
     <div class="pill-row" id="ee-descuenta">
       <div class="pill ${!envioDescuentaAhora(e)?'active':''}" data-v="0">No</div>
       <div class="pill ${envioDescuentaAhora(e)?'active':''}" data-v="1">Sí</div>
-    </div>
+    </div>`}
 
     <label class="field-label">Nota</label>
     <textarea id="ee-nota" maxlength="500" placeholder="Opcional">${escapeHtml(e.nota||'')}</textarea>
@@ -448,7 +448,9 @@ function openEnvioEditModal(id,onSaved){
       destinatario_nombre:entregas[0]?.destinatario_nombre||'',
       ganancias_adicionales,
       cotizado_a,ganancia,divisa_ganancia,forma_ganancia:formaGanancia,fecha_hora:new Date(fechaVal).getTime(),nota,
-      descuenta_ahora:descuentaAhoraSel};
+      // Los envíos nuevos de trabajadores no ofrecen descuento inmediato. Si es un
+      // registro histórico que ya lo tenía, se conserva para no reescribir su contabilidad.
+      descuenta_ahora:esTrabajador?(envioDescuentaAhora(e)?1:0):descuentaAhoraSel};
     confirmDialog('¿Guardar los cambios de este envío? Se actualizarán las entregas, sus deudas y las ganancias del balance.',()=>{
       closeModal();if(guardarEdicionEnvio(e,nuevo)===false)return;toast('Envío actualizado');onSaved&&onSaved();
     },{okLabel:'Guardar',cancelLabel:'Cancelar',danger:false});
@@ -509,11 +511,24 @@ function guardarEdicionEnvio(e,nuevo){
         d.monto=split.cantidad;d.divisa=split.divisa;d.fecha=e.fecha_hora;d.nota=e.nota||'Registrado desde envío';
         if(d.estado==='pagado'&&deudaEnvioDescuentaBalance(d,e))adjustBalance(d.divisa,-Number(d.monto||0));
       }else{
-        const nueva=crearDeudaAutomatica({tipo:'pagar_a',
-          persona:personaDeudaEnvio(e,split),
-          monto:split.cantidad,divisa:split.divisa,fecha:e.fecha_hora,nota:e.nota||'Registrado desde envío',
-          origen:'envio',origen_id:e.id,origen_detalle_id:splits.length?split.id:null});
-        usadas.add(nueva.id);
+        const trabajador=envioEsDeTrabajador(e)
+          ? DB.trabajadores.find(t=>String(t.id)===String(e.trabajador_id)) : null;
+        if(trabajador?.con_fondo){
+          // Un split nuevo añadido al editar consume el fondo disponible en
+          // ese momento; los splits/deudas ya existentes no se recalculan
+          // retroactivamente.
+          aplicarFondoAEnvioTrabajador(e,[split]);
+          const nueva=DB.deudas.find(x=>x.origen==='envio'&&x.origen_id===e.id&&
+            String(x.origen_detalle_id)===String(split.id));
+          if(nueva)usadas.add(nueva.id);
+        }else{
+          const nueva=crearDeudaAutomatica({tipo:'pagar_a',
+            persona:personaDeudaEnvio(e,split),
+            monto:split.cantidad,divisa:split.divisa,fecha:e.fecha_hora,nota:e.nota||'Registrado desde envío',
+            origen:'envio',origen_id:e.id,origen_detalle_id:splits.length?split.id:null});
+          if(trabajador)nueva.trabajador_id=trabajador.id;
+          usadas.add(nueva.id);
+        }
       }
     });
     // Solo permanecen las deudas vinculadas a entregas que siguen existiendo;

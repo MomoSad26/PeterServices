@@ -1,6 +1,6 @@
 # Contexto técnico del proyecto Remesas
 
-Última actualización: 2026-11-29
+Última actualización: 2026-12-03
 
 ## Producto y arquitectura
 

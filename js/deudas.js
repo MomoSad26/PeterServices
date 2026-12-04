@@ -734,11 +734,14 @@ function openAsignarEntregaManual(deudaId,envioId,onChange){
 }
 
 function procesarPagoDesdeFondoTrabajador(d,t,onChange){
+  const envio=d.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;
+  if(envio&&deudaEnvioEntregaAmbigua(d,envio)){
+    alertDialog('Pago bloqueado','No se puede pagar esta deuda desde el fondo porque su entrega no está identificada. Use «Asignar entrega correcta» y vuelva a intentarlo.');return;
+  }
   const importe=round2(Number(d.monto)||0),disponible=fondoTrabajadorDisponible(t,d.divisa);
   const cubierto=round2(Math.min(disponible,importe)),faltante=round2(importe-cubierto);
   if(cubierto<=0){toast('El fondo ya no tiene saldo suficiente.');onChange&&onChange();return;}
   t.fondo[d.divisa]=round2(disponible-cubierto);
-  const envio=d.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;
   // Cada pago antiguo queda vinculado a su propia deuda, nunca al envío
   // completo: un envío puede tener varios splits y pagos independientes.
   registrarHistorialFondoTrabajador(t,'pagar_deuda_antigua',d.divisa,cubierto,
@@ -839,6 +842,11 @@ function openDeudaDetalle(id, onChange){
   if(cerrarBtn){
     cerrarBtn.onclick = ()=>{
       if(!esMeDeben){
+        const envioOrigen = d.origen==='envio' ? DB.envios.find(x=>x.id===d.origen_id) : null;
+        if(envioOrigen && deudaEnvioEntregaAmbigua(d,envioOrigen)){
+          alertDialog('Pago bloqueado','No se puede marcar esta deuda como pagada porque su entrega no está identificada. Use «Asignar entrega correcta» y vuelva a intentarlo.');
+          return;
+        }
         const trabajadorFondo=trabajadorPorDeudaPagarA(d);
         if(!omitirPreguntaFondo&&deudaPuedeDescontarseDeFondo(d,trabajadorFondo)){
           openModal('<div class="modal-title">¿Descontar de su fondo?</div>'+ 
@@ -847,11 +855,6 @@ function openDeudaDetalle(id, onChange){
             '<button class="btn btn-primary btn-block" id="dd-fondo-si">Sí, descontar del fondo</button></div>');
           document.getElementById('dd-fondo-no').onclick=()=>{closeModal();omitirPreguntaFondo=true;cerrarBtn.onclick();omitirPreguntaFondo=false;};
           document.getElementById('dd-fondo-si').onclick=()=>{closeModal();procesarPagoDesdeFondoTrabajador(d,trabajadorFondo,onChange);};
-          return;
-        }
-        const envioOrigen = d.origen==='envio' ? DB.envios.find(x=>x.id===d.origen_id) : null;
-        if(envioOrigen && deudaEnvioEntregaAmbigua(d,envioOrigen)){
-          alertDialog('Pago bloqueado','No se puede marcar esta deuda como pagada porque su entrega no está identificada. Use «Asignar entrega correcta» y vuelva a intentarlo.');
           return;
         }
         if(envioOrigen){

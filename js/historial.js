@@ -208,10 +208,21 @@ function renderEnvioDetalle(content, id){
   document.getElementById('ed-del').onclick = ()=>{
     confirmDialog(`¿Eliminar el envío de ${escapeHtml(nombreEntidad)}?`, ()=>{
       eliminarConDeshacer('Envío eliminado', ()=>{
-        const deudasAsociadas=DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id);
+        const deudasEnvio=DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id);
+        const idsEnvio=new Set(deudasEnvio.map(d=>String(d.id)));
+        const deudasAsociadas=DB.deudas.filter(d=>
+          (d.origen==='envio'&&d.origen_id===e.id)||
+          (d.origen==='fondo_trabajador_exceso'&&idsEnvio.has(String(d.origen_id))));
+        const idsAEliminar=new Set(deudasAsociadas.map(d=>d.id));
         applyEnvioBalance(e,-1);
-        deudasAsociadas.forEach(d=>{if(deudaEnvioPagadaRestoBalance(d,e))adjustBalance(d.divisa,Number(d.monto||0));revertirTarifaMensajero(d);});
-        DB.deudas=DB.deudas.filter(d=>!(d.origen==='envio'&&d.origen_id===e.id));
+        deudasAsociadas.forEach(d=>{
+          if(deudaEnvioPagadaRestoBalance(d,e))adjustBalance(d.divisa,Number(d.monto||0));
+          revertirTarifaMensajero(d);
+        });
+        const trabajador=DB.trabajadores.find(t=>String(t.id)===String(e.trabajador_id));
+        if(trabajador)revertirHistorialFondoTrabajador(trabajador,[e.id,...deudasEnvio.map(d=>d.id)],
+          'Reversión del fondo por eliminación del envío');
+        DB.deudas=DB.deudas.filter(d=>!idsAEliminar.has(d.id));
         DB.envios = DB.envios.filter(x=>x.id!==e.id);
         save();
       });
@@ -230,7 +241,9 @@ function renderEnvioDetalle(content, id){
    la misma, pagarla no toca el balance). Se evalúa con los datos del envío
    que se pasen, para poder usarla antes y después de editarlo. */
 function deudaEnvioPagadaRestoBalance(deuda,envio){
-  return !!deuda&&deuda.estado==='pagado'&&!!envio&&deudaEnvioDescuentaBalance(deuda,envio);
+  if(!deuda||deuda.estado!=='pagado'||deuda.pagada_desde_fondo_trabajador)return false;
+  if(deuda.origen==='fondo_trabajador_exceso')return true;
+  return !!envio&&deudaEnvioDescuentaBalance(deuda,envio);
 }
 
 function duplicarEnvio(id){
@@ -256,6 +269,16 @@ function openEnvioEditModal(id,onSaved){
   const e=DB.envios.find(x=>x.id===id);
   if(!e){toast('Envío no encontrado');return;}
   const deudasAmbiguas=deudasEnvioConEntregaAmbigua(e);
+  if(envioEsDeTrabajador(e)&&typeof revertirHistorialFondoTrabajador==='function'){
+    const t=DB.trabajadores.find(x=>String(x.id)===String(e.trabajador_id));
+    const ids=new Set(DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id).map(d=>String(d.id)));
+    const tieneConsumos=t&&t.historial_fondo.some(m=>['descontar_envio','cubrir_exceso','pagar_deuda_antigua'].includes(m.tipo)&&
+      (String(m.id_operacion)===String(e.id)||ids.has(String(m.id_operacion))));
+    if(tieneConsumos){
+      alertDialog('Edición protegida','Este envío ya utilizó dinero del fondo del trabajador. Para conservar los saldos exactos, elimine el envío (la reversión se hará automáticamente) y regístrelo de nuevo con los datos correctos.');
+      return;
+    }
+  }
   if(deudasAmbiguas.length){
     alertDialog('No se puede editar todavía',
       `Hay ${deudasAmbiguas.length} deuda(s) antigua(s) sin una entrega identificable. Abra cada deuda en «Pagar a» y use «Asignar entrega» antes de editar este envío.`);
@@ -326,11 +349,11 @@ function openEnvioEditModal(id,onSaved){
     <label class="field-label">GANANCIAS ADICIONALES</label>
     ${gananciasAdicionalesEnvioHtml('ee')}
 
-    <label class="field-label">Descontar divisa pagada del balance general al pagar</label>
+    ${esTrabajador?'':`    <label class="field-label">Descontar divisa pagada del balance general al pagar</label>
     <div class="pill-row" id="ee-descuenta">
       <div class="pill ${!envioDescuentaAhora(e)?'active':''}" data-v="0">No</div>
       <div class="pill ${envioDescuentaAhora(e)?'active':''}" data-v="1">Sí</div>
-    </div>
+    </div>`}
 
     <label class="field-label">Nota</label>
     <textarea id="ee-nota" maxlength="500" placeholder="Opcional">${escapeHtml(e.nota||'')}</textarea>
@@ -425,7 +448,9 @@ function openEnvioEditModal(id,onSaved){
       destinatario_nombre:entregas[0]?.destinatario_nombre||'',
       ganancias_adicionales,
       cotizado_a,ganancia,divisa_ganancia,forma_ganancia:formaGanancia,fecha_hora:new Date(fechaVal).getTime(),nota,
-      descuenta_ahora:descuentaAhoraSel};
+      // Los envíos nuevos de trabajadores no ofrecen descuento inmediato. Si es un
+      // registro histórico que ya lo tenía, se conserva para no reescribir su contabilidad.
+      descuenta_ahora:esTrabajador?(envioDescuentaAhora(e)?1:0):descuentaAhoraSel};
     confirmDialog('¿Guardar los cambios de este envío? Se actualizarán las entregas, sus deudas y las ganancias del balance.',()=>{
       closeModal();if(guardarEdicionEnvio(e,nuevo)===false)return;toast('Envío actualizado');onSaved&&onSaved();
     },{okLabel:'Guardar',cancelLabel:'Cancelar',danger:false});
@@ -483,14 +508,35 @@ function guardarEdicionEnvio(e,nuevo){
       if(d){
         usadas.add(d.id);d.origen_detalle_id=splits.length?split.id:null;
         d.persona=personaDeudaEnvio(e,split);
+        const trabajadorAnteriorId=d.trabajador_id;
+        if(d.fondo_exceso_trabajador&&(d.divisa!==split.divisa||String(trabajadorAnteriorId)!==String(e.trabajador_id))){
+          // Cambiar divisa o trabajador invalida la elegibilidad heredada;
+          // el importe ya cubierto se conserva para el cálculo del balance.
+          d.fondo_sin_saldo_al_crear=false;d.fondo_sin_saldo_divisa=split.divisa;
+          d.fondo_sin_saldo_trabajador_id=e.trabajador_id;
+        }
+        if(e.trabajador_id!=null)d.trabajador_id=e.trabajador_id;else delete d.trabajador_id;
         d.monto=split.cantidad;d.divisa=split.divisa;d.fecha=e.fecha_hora;d.nota=e.nota||'Registrado desde envío';
         if(d.estado==='pagado'&&deudaEnvioDescuentaBalance(d,e))adjustBalance(d.divisa,-Number(d.monto||0));
       }else{
-        const nueva=crearDeudaAutomatica({tipo:'pagar_a',
-          persona:personaDeudaEnvio(e,split),
-          monto:split.cantidad,divisa:split.divisa,fecha:e.fecha_hora,nota:e.nota||'Registrado desde envío',
-          origen:'envio',origen_id:e.id,origen_detalle_id:splits.length?split.id:null});
-        usadas.add(nueva.id);
+        const trabajador=envioEsDeTrabajador(e)
+          ? DB.trabajadores.find(t=>String(t.id)===String(e.trabajador_id)) : null;
+        if(trabajador?.con_fondo){
+          // Un split nuevo añadido al editar consume el fondo disponible en
+          // ese momento; los splits/deudas ya existentes no se recalculan
+          // retroactivamente.
+          aplicarFondoAEnvioTrabajador(e,[split]);
+          const nueva=DB.deudas.find(x=>x.origen==='envio'&&x.origen_id===e.id&&
+            String(x.origen_detalle_id)===String(split.id));
+          if(nueva)usadas.add(nueva.id);
+        }else{
+          const nueva=crearDeudaAutomatica({tipo:'pagar_a',
+            persona:personaDeudaEnvio(e,split),
+            monto:split.cantidad,divisa:split.divisa,fecha:e.fecha_hora,nota:e.nota||'Registrado desde envío',
+            origen:'envio',origen_id:e.id,origen_detalle_id:splits.length?split.id:null});
+          if(trabajador)nueva.trabajador_id=trabajador.id;
+          usadas.add(nueva.id);
+        }
       }
     });
     // Solo permanecen las deudas vinculadas a entregas que siguen existiendo;

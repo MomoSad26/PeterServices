@@ -1,6 +1,6 @@
 # Invariantes del proyecto Remesas
 
-Última actualización: 2026-11-29
+Última actualización: 2026-12-03
 
 Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de instalar actualizaciones. Se deben revisar antes de modificar código funcional, persistencia, navegación, PWA o Android. Si una tarea exige cambiar una de ellas, debe tratarse como una decisión técnica explícita, no como un efecto secundario.
 
@@ -44,6 +44,17 @@ Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de 
 - **Operaciones** es una agrupación visual, no una fusión de datos: Compra y Ventas conservan sus registros, formularios, historiales y efectos contables separados. Al entrar por primera vez se selecciona Compra; al alternar pestañas se conserva el estado en memoria de la sesión. El título superior refleja la pestaña activa.
 - El nombre visible de una divisa se puede modificar únicamente desde Balance → Editar divisa. Debe ser obligatorio, tener como máximo 30 caracteres y no duplicar otra etiqueta tras normalizar mayúsculas, tildes y espacios. El cambio requiere confirmación explícita.
 - Los valores de los selectores y las comparaciones/filtros internos usan siempre `nombre`; las etiquetas, listados, paneles, historiales, búsqueda y reportes muestran `nombre_visible`.
+
+## Fondo de trabajadores y deudas de sus envíos (2026-12-03)
+
+- Los trabajadores antiguos sin campos de fondo se interpretan como `con_fondo: false`, con saldo e historial vacíos. El saldo del fondo se guarda por nombre interno de divisa en `trabajador.fondo`; nunca se mezcla con el saldo general.
+- Entregar fondo descuenta el balance general y aumenta el fondo del trabajador; devolverlo hace la operación inversa. Cada movimiento queda identificado en `trabajador.historial_fondo` y en In/Out. Los movimientos In/Out que representan fondo están protegidos: no se editan, eliminan ni duplican desde esa pantalla.
+- Los envíos de trabajadores nunca usan «Descontar ahora». Si el fondo está habilitado, cada entrega/split consume solo el saldo de su propia divisa y el faltante crea una deuda «Pagar a»; sin fondo habilitado, el envío conserva la creación normal de deudas. Los envíos de clientes conservan su opción de descuento inmediato.
+- Un trabajador con `con_fondo: true` no se agrupa en «Pagar a», incluso si su saldo está en cero. Sus deudas permanecen individuales. Los trabajadores sin fondo pueden agrupar sus deudas pendientes por trabajador; el detalle individual y los grupos no deben duplicar importes.
+- Una deuda de trabajador solo puede ofrecer pago desde el fondo si nació cuando el saldo de esa divisa era cero. Una asignación posterior puede cubrirla; si el fondo no alcanza, se registra el importe cubierto y el resto como otra deuda «Pagar a». Un faltante de envío parcialmente cubierto cuando había fondo disponible no se puede pagar retroactivamente con nuevas asignaciones. Cada consumo se vincula a la deuda individual, no al envío completo. Los faltantes automáticos guardan el trabajador y la divisa de referencia del saldo cero; si se cambia cualquiera de ellos al editar el envío, se revoca esa elegibilidad. Si el envío nació con el fondo en cero, su deuda conserva la regla de balance normal de un envío sin fondo; si hubo cobertura parcial, el resto se descuenta al pagarse porque la parte cubierta ya salió del balance al asignar el fondo.
+- Las tarifas de mensajero no se aplican a deudas de trabajadores, aunque exista un mensajero notificado. Esta regla específica prevalece sobre reglas generales de tarifas por deuda/grupo. El recargo dominical tampoco se aplica a trabajadores.
+- No se puede eliminar una divisa con saldo asignado a trabajadores, aunque su saldo general sea cero. Al desactivar un trabajador, el fondo restante se convierte en «Me deben» por divisa; las reversiones posteriores deben restaurar el fondo, devolver al balance o crear un reintegro según el estado del trabajador, sin duplicar dinero.
+- Los respaldos antiguos sin campos de fondo siguen siendo válidos y adoptan el default sin fondo. La validación rechaza importes, divisas o movimientos de historial inválidos. Fusionar no combina ni reemplaza dos snapshots de fondos divergentes del mismo trabajador: cancela la operación para evitar duplicar o perder dinero. Las referencias a trabajadores, envíos, deudas y movimientos se remapean al importar.
 
 ## JavaScript y PWA
 

@@ -43,6 +43,9 @@ function contarRegistrosActivosDeDivisa(nombre){
   // Las deudas no tienen campo "archivado": su equivalente de "activo" es
   // estado 'pendiente' (una deuda ya pagada/cobrada es, en espíritu, historial).
   n += DB.deudas.filter(d=>d.estado==='pendiente' && d.divisa===nombre).length;
+  // Un fondo positivo sigue siendo una relación económica con esta divisa,
+  // aunque no aparezca como saldo del balance general.
+  n += (DB.trabajadores||[]).filter(t=>Number(t.fondo?.[nombre]||0)>0).length;
   return n;
 }
 // Cuenta los registros ARCHIVADOS que mencionan la divisa. Estos NO
@@ -134,6 +137,11 @@ function deudasEnvioConEntregaAmbigua(envio){
   return DB.deudas.filter(d=>d.tipo==='pagar_a'&&d.origen==='envio'&&d.origen_id===envio.id&&deudaEnvioEntregaAmbigua(d,envio));
 }
 function deudaEnvioDescuentaBalance(deuda,envio){
+  if(deuda?.pagada_desde_fondo_trabajador)return false;
+  // El faltante de un envío cubierto parcialmente por el fondo no está
+  // prefinanciado y siempre se paga con dinero del balance general.
+  if(deuda?.fondo_exceso_trabajador&&(Number(deuda.fondo_cubierto_al_crear||0)>0||
+    (deuda.fondo_cubierto_al_crear===undefined&&deuda.fondo_sin_saldo_al_crear===false)))return true;
   if(!envio)return true;
   const resolucion=resolverEntregaEnvioDeDeuda(deuda,envio);
   if(resolucion.estado==='ambigua')return false;

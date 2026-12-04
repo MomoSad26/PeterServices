@@ -108,6 +108,12 @@ function mergeConDefaults(parsed){
   for(const k of Object.keys(base)){ if(!(k in parsed)) parsed[k] = base[k]; }
   parsed.seq = Object.assign({}, base.seq, parsed.seq);
   parsed.meta = Object.assign({}, base.meta, parsed.meta);
+  // Compatibilidad: trabajadores antiguos no tienen todavía datos de fondo.
+  if(Array.isArray(parsed.trabajadores))parsed.trabajadores.forEach(t=>{
+    if(typeof t.con_fondo!=='boolean')t.con_fondo=false;
+    if(!t.fondo||typeof t.fondo!=='object'||Array.isArray(t.fondo))t.fondo={};
+    if(!Array.isArray(t.historial_fondo))t.historial_fondo=[];
+  });
   return parsed;
 }
 

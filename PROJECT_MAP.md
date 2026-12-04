@@ -1,6 +1,6 @@
 # Mapa del proyecto Remesas
 
-Última actualización: 2026-11-26
+Última actualización: 2026-12-03
 
 Índice de navegación. Lee la sección pertinente; no abras todos los archivos por defecto. Las reglas obligatorias están en `docs/INVARIANTS.md` y las relaciones entre módulos en `docs/DEPENDENCY_MAP.md`.
 
@@ -41,7 +41,7 @@ El impacto indica la consecuencia típica de una regresión, no una prioridad pa
 | Cálculo de saldos y nombres visibles de divisas | `js/balance-base.js`, `js/balance.js`, `js/interfaz.js`, `js/db.js`, `js/importacion.js` | cambien divisas, saldos, selector o vista Balance | Crítico: relaciones internas, importes y presentación |
 | Reordenar divisas | `js/balance-reorder.js` | cambie gesto táctil, orden o controles | Medio: interacción y persistencia del orden |
 | Navegación | `js/router.js`, `js/interfaz.js` | cambien rutas, overlays, modales o Atrás | Alto: acceso y estado de pantallas |
-| Clientes y trabajadores | `js/clientes.js`, `js/trabajadores.js` | cambien fichas, listados o formularios | Alto: referencias históricas |
+| Clientes y trabajadores | `js/clientes.js`, `js/trabajadores.js`, `js/envios.js`, `js/deudas.js`, `js/balance.js`, `js/in-out.js`, `js/historial.js`, `js/busqueda.js`, `js/importacion.js` | cambien fichas, fondos, envíos, grupos o respaldos de trabajadores | Alto: referencias históricas, saldos asignados y deudas vinculadas |
 | Contactos y teléfonos | `js/contactos.js`, `android/app/src/main/java/com/peterservices/remesas/MainActivity.java`, `android/app/src/main/AndroidManifest.xml`, formularios en `js/clientes.js`, `js/trabajadores.js` y `js/entregas.js` | cambien permiso de agenda, selector nativo, normalización, campos o callback | Alto: lectura de agenda protegida por `READ_CONTACTS`; solo se presenta y selecciona un número para rellenar el campo |
 | Envíos | `js/envios.js`, `js/historial.js` | cambien formularios, reparto, edición o reglas de creación | Crítico: saldos, deudas e historial |
 | Entregas y compradores | `js/entregas.js` | cambien destinatarios, mensajeros o compradores | Alto: contactos y referencias históricas |

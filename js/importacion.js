@@ -38,6 +38,34 @@ function validarRespaldoImportable(incoming){
         if(ids.has(clave)) throw new Error('Hay identificadores duplicados en "'+nombre+'".');
         ids.add(clave);
       }
+      if(nombre==='trabajadores'){
+        if(registro.con_fondo!==undefined&&typeof registro.con_fondo!=='boolean')throw new Error('El indicador de fondo de un trabajador no es válido.');
+        if(registro.fondo!==undefined&&(!esObjeto(registro.fondo)||Object.values(registro.fondo).some(v=>!Number.isFinite(Number(v))||Number(v)<0)))throw new Error('El fondo de un trabajador contiene importes inválidos.');
+        if(registro.con_fondo!==true&&Object.values(registro.fondo||{}).some(v=>Number(v)>0))throw new Error('Un trabajador sin fondo habilitado no puede tener dinero asignado.');
+        const divisasValidas=new Set((incoming.divisas||[]).map(d=>String(d?.nombre||'')));
+        if(Object.keys(registro.fondo||{}).some(divisa=>!divisasValidas.has(divisa)))throw new Error('El fondo de un trabajador hace referencia a una divisa que no existe en el respaldo.');
+        if(registro.historial_fondo!==undefined&&!Array.isArray(registro.historial_fondo))throw new Error('El historial de fondo de un trabajador no es válido.');
+        const tiposFondo=new Set(['dar_fondo','devolver_fondo','descontar_envio','cubrir_exceso','ajuste_desactivacion','reversion_envio','pagar_deuda_antigua']);
+        (registro.historial_fondo||[]).forEach(m=>{
+          if(!esObjeto(m)||!tiposFondo.has(m.tipo)||typeof m.divisa!=='string'||!m.divisa.trim()||
+             !divisasValidas.has(m.divisa)||!Number.isFinite(Number(m.fecha))||Number(m.fecha)<=0||
+             !Number.isFinite(Number(m.importe))||Number(m.importe)<0){
+            throw new Error('El historial de fondo de un trabajador contiene un movimiento inválido o sin divisa válida.');
+          }
+        });
+      }
+      if(nombre==='deudas'&&(registro.fondo_sin_saldo_al_crear!==undefined||registro.fondo_cubierto_al_crear!==undefined)){
+        const divisasFondo=new Set((incoming.divisas||[]).map(d=>String(d?.nombre||'')));
+        if(!registro.fondo_exceso_trabajador||typeof registro.fondo_sin_saldo_al_crear!=='boolean'||
+           typeof registro.fondo_sin_saldo_divisa!=='string'||!registro.fondo_sin_saldo_divisa.trim()||
+           !divisasFondo.has(registro.fondo_sin_saldo_divisa)||
+           !Number.isSafeInteger(Number(registro.fondo_sin_saldo_trabajador_id))||
+           !(incoming.trabajadores||[]).some(t=>String(t.id)===String(registro.fondo_sin_saldo_trabajador_id))||
+           String(registro.fondo_sin_saldo_trabajador_id)!==String(registro.trabajador_id)||
+           !Number.isFinite(Number(registro.fondo_cubierto_al_crear))||Number(registro.fondo_cubierto_al_crear)<0){
+          throw new Error('Los datos de cobertura y saldo inicial de un faltante de fondo no son válidos.');
+        }
+      }
       if(nombre==='divisas'){
         if(typeof registro.nombre!=='string' || !registro.nombre.trim()){
           throw new Error('Una divisa del respaldo no tiene nombre interno válido.');
@@ -96,8 +124,37 @@ async function reemplazarImport(incoming){
     throw err;
   }
 }
+function validarFusionFondosTrabajadores(incoming){
+  const emparejados=new Set();
+  (incoming.trabajadores||[]).forEach(origen=>{
+    const clave=normalizarTexto(String(origen.nombre||''))+'|'+normalizarTexto(String(origen.telefono||''));
+    const local=(DB.trabajadores||[]).find(t=>
+      !emparejados.has(t.id)&&normalizarTexto(String(t.nombre||''))+'|'+normalizarTexto(String(t.telefono||''))===clave);
+    if(local)emparejados.add(local.id);
+    if(!local)return;
+    const saldo=(fondo)=>Object.values(fondo||{}).some(v=>Number(v)>0);
+    const localHist=Array.isArray(local.historial_fondo)?local.historial_fondo:[];
+    const origenHist=Array.isArray(origen.historial_fondo)?origen.historial_fondo:[];
+    const localTieneEstado=localHist.length>0||saldo(local.fondo);
+    const origenTieneEstado=origenHist.length>0||saldo(origen.fondo);
+    // Dos saldos de fondo distintos no se suman ni se sustituyen en una
+    // fusión: son dinero real ya entregado y requieren el mismo snapshot.
+    if(localTieneEstado&&origenTieneEstado){
+      const normalizarEstado=t=>JSON.stringify({
+        con_fondo:!!t.con_fondo,
+        fondo:Object.fromEntries(Object.keys(t.fondo||{}).sort().map(k=>[k,Number(t.fondo[k]||0)])),
+        historial:Array.isArray(t.historial_fondo)?t.historial_fondo:[]
+      });
+      if(normalizarEstado(local)!==normalizarEstado(origen)){
+        throw new Error('El fondo o historial de "'+(local.nombre||'un trabajador')+
+          '" difiere entre este dispositivo y el respaldo. Para no duplicar ni perder dinero, la fusión se canceló. Use el mismo dispositivo de origen o "Reemplazar todo" si desea restaurar ese respaldo.');
+      }
+    }
+  });
+}
 function mergeImport(incoming){
   validarRespaldoImportable(incoming);
+  validarFusionFondosTrabajadores(incoming);
   const resumen={insertados:0,actualizados:0,omitidos:0};
   const tablas=['divisas','paises','monedas','clientes','trabajadores','destinatarios','mensajeros','compradores','envios','ventas','compras','gastos','in_out','transferencias','deudas'];
   const mapas={};tablas.forEach(k=>mapas[k]=new Map());
@@ -111,6 +168,7 @@ function mergeImport(incoming){
     incoming.divisas.every(d=>d && Object.prototype.hasOwnProperty.call(d,'saldo') && Number.isFinite(Number(d.saldo)));
   // Traduce los ids de cada split cuando el envío importado coincide con uno local.
   const mapasEntregasEnvio=new Map();
+  const trabajadoresFondoPorRemap=new Set();
   // Fichas y operaciones: cada registro local solo puede emparejarse con UN
   // registro del archivo. Así se conservan homónimos con IDs fuente distintos
   // y también dos operaciones idénticas del mismo minuto.
@@ -130,7 +188,7 @@ function mergeImport(incoming){
     if(t==='ventas')return `${ts(r)}|${norm(r.divisa_vendida)}|${num(r.cantidad_vendida)}|${norm(r.divisa_recibida)}|${num(r.cantidad_recibida)}|${norm(r.comprador_nombre)}|${r.comprador_id!=null?'comprador:'+String(r.comprador_id):'legacy'}`;
     if(t==='compras')return `${ts(r)}|${norm(r.divisa_comprada)}|${num(r.cantidad_comprada)}|${norm(r.divisa_pagada)}|${num(r.cantidad_pagada)}`;
     if(t==='gastos')return `${ts(r)}|${norm(r.concepto)}|${norm(r.divisa)}|${num(r.cantidad)}`;
-    if(t==='in_out')return `${ts(r)}|${norm(r.tipo)}|${norm(r.divisa)}|${num(r.cantidad)}|${norm(r.nota)}`;
+    if(t==='in_out')return `${ts(r)}|${norm(r.tipo)}|${norm(r.divisa)}|${num(r.cantidad)}|${norm(r.nota)}|${r.es_movimiento_fondo_trabajador?'fondo:'+String(r.fondo_trabajador_id??''):'normal'}`;
     if(t==='envios'){
       const splits=obtenerEntregasEnvio(r).map(x=>[String(x.destinatario_id??''),norm(x.destinatario_nombre),num(x.cantidad),norm(x.divisa)]);
       const extras=obtenerGananciasAdicionalesEnvio(r).map(x=>[num(x.cantidad),norm(x.divisa),norm(x.forma)]);
@@ -138,7 +196,8 @@ function mergeImport(incoming){
     }
     if(t==='deudas'){
       if(r.origen&&r.origen_id!=null){
-        const ot=r.origen==='venta'?'ventas':(r.origen==='compra'?'compras':(r.origen==='envio'?'envios':null));
+        const ot=r.origen==='venta'?'ventas':(r.origen==='compra'?'compras':(r.origen==='envio'?'envios':
+          (r.origen==='fondo_trabajador_desactivacion'?'trabajadores':(r.origen==='fondo_trabajador_exceso'?'deudas':null))));
         const oi=ot&&mapas[ot].has(r.origen_id)?mapas[ot].get(r.origen_id):r.origen_id;
         return `origen:${r.origen}:${oi}:${r.tipo}:${String(r.origen_detalle_id??'')}`;
       }
@@ -156,6 +215,11 @@ function mergeImport(incoming){
       if(t==='divisas'){
         r.nombre_visible=(typeof r.nombre_visible==='string' && r.nombre_visible.trim())?r.nombre_visible.trim():r.nombre;
       }
+      if(t==='trabajadores'){
+        if(typeof r.con_fondo!=='boolean')r.con_fondo=false;
+        if(!r.fondo||typeof r.fondo!=='object'||Array.isArray(r.fondo))r.fondo={};
+        if(!Array.isArray(r.historial_fondo))r.historial_fondo=[];
+      }
       if(t==='envios'){
         if(mapas.clientes.has(r.cliente_id))r.cliente_id=mapas.clientes.get(r.cliente_id);
         if(mapas.trabajadores.has(r.trabajador_id))r.trabajador_id=mapas.trabajadores.get(r.trabajador_id);
@@ -169,9 +233,17 @@ function mergeImport(incoming){
         const splitMapeado=mapasEntregasEnvio.get(`${r.origen_id}:${String(r.origen_detalle_id)}`);
         if(splitMapeado!=null)r.origen_detalle_id=splitMapeado;
       }
-      if(t==='deudas'&&r.origen&&r.origen_id!=null){
-        const ot=r.origen==='venta'?'ventas':(r.origen==='compra'?'compras':(r.origen==='envio'?'envios':null));
-        if(ot&&mapas[ot].has(r.origen_id))r.origen_id=mapas[ot].get(r.origen_id);
+      if(t==='deudas'){
+        if(r.trabajador_id!=null&&mapas.trabajadores.has(r.trabajador_id))r.trabajador_id=mapas.trabajadores.get(r.trabajador_id);
+        if(r.fondo_sin_saldo_trabajador_id!=null&&mapas.trabajadores.has(r.fondo_sin_saldo_trabajador_id))r.fondo_sin_saldo_trabajador_id=mapas.trabajadores.get(r.fondo_sin_saldo_trabajador_id);
+        if(r.origen&&r.origen_id!=null){
+          const ot=r.origen==='venta'?'ventas':(r.origen==='compra'?'compras':(r.origen==='envio'?'envios':
+            (r.origen==='fondo_trabajador_desactivacion'?'trabajadores':(r.origen==='fondo_trabajador_exceso'?'deudas':null))));
+          if(ot&&mapas[ot].has(r.origen_id))r.origen_id=mapas[ot].get(r.origen_id);
+        }
+      }
+      if(t==='in_out'&&r.es_movimiento_fondo_trabajador&&r.fondo_trabajador_id!=null&&mapas.trabajadores.has(r.fondo_trabajador_id)){
+        r.fondo_trabajador_id=mapas.trabajadores.get(r.fondo_trabajador_id);
       }
       const k=clave(t,r);
       const usados=emparejados[t];
@@ -201,7 +273,33 @@ function mergeImport(incoming){
           }else resumen.omitidos++;
         }else if(['clientes','trabajadores','destinatarios','mensajeros','compradores'].includes(t)){
           let changed=false;
-          Object.keys(r).forEach(field=>{if(field!=='id'&&(existing[field]===undefined||existing[field]===null||existing[field]==='')&&r[field]!==undefined&&r[field]!==null&&r[field]!==''){existing[field]=r[field];changed=true;}});
+          Object.keys(r).forEach(field=>{
+            if(field==='id'||(t==='trabajadores'&&['con_fondo','fondo','historial_fondo'].includes(field)))return;
+            if((existing[field]===undefined||existing[field]===null||existing[field]==='')&&r[field]!==undefined&&r[field]!==null&&r[field]!==''){
+              existing[field]=r[field];changed=true;
+            }
+          });
+          if(t==='trabajadores'){
+            const historialLocal=Array.isArray(existing.historial_fondo)?existing.historial_fondo:[];
+            const historialOrigen=Array.isArray(r.historial_fondo)?r.historial_fondo:[];
+            const tieneSaldoLocal=Object.values(existing.fondo||{}).some(v=>Number(v)>0);
+            const tieneSaldoOrigen=Object.values(r.fondo||{}).some(v=>Number(v)>0);
+            const localTieneEstado=historialLocal.length>0||tieneSaldoLocal;
+            const origenTieneEstado=historialOrigen.length>0||tieneSaldoOrigen;
+            if(!localTieneEstado&&origenTieneEstado){
+              existing.con_fondo=!!r.con_fondo;
+              existing.fondo=JSON.parse(JSON.stringify(r.fondo||{}));
+              existing.historial_fondo=JSON.parse(JSON.stringify(historialOrigen));
+              trabajadoresFondoPorRemap.add(existing.id);changed=true;
+            }else{
+              // La preferencia "con fondo" sin movimientos ni saldo puede
+              // recuperarse del respaldo sin tocar balances existentes.
+              if(!localTieneEstado&&r.con_fondo===true&&existing.con_fondo!==true){existing.con_fondo=true;changed=true;}
+              if(typeof existing.con_fondo!=='boolean'){existing.con_fondo=false;changed=true;}
+              if(!existing.fondo||typeof existing.fondo!=='object'||Array.isArray(existing.fondo)){existing.fondo={};changed=true;}
+              if(!Array.isArray(existing.historial_fondo)){existing.historial_fondo=[];changed=true;}
+            }
+          }
           if(changed)resumen.actualizados++;else resumen.omitidos++;
         }else resumen.omitidos++;
         return;
@@ -217,6 +315,7 @@ function mergeImport(incoming){
         r.nombre_visible=visible;
       }
       const oldId=r.id;r.id=nextId(t);DB[t].push(r);if(oldId!=null)mapas[t].set(oldId,r.id);
+      if(t==='trabajadores')trabajadoresFondoPorRemap.add(r.id);
       if(t==='envios'){
         obtenerEntregasEnvio(r).forEach(split=>mapasEntregasEnvio.set(`${oldId}:${String(split.id)}`,String(split.id)));
       }
@@ -248,5 +347,27 @@ function mergeImport(incoming){
     });
   }
   tablas.forEach(mergeTable);
+  // Remapea las referencias de cada movimiento del fondo una vez que ya se
+  // conocen los IDs locales de trabajadores, envíos, deudas y movimientos.
+  const mapId=(tabla,id)=>id!=null&&mapas[tabla]?.has(id)?mapas[tabla].get(id):id;
+  // Las deudas de faltante pueden aparecer antes que su deuda padre en un
+  // respaldo. Reasigna las relaciones después de conocer todos los IDs.
+  (DB.deudas||[]).forEach(d=>{
+    if(d.origen==='fondo_trabajador_exceso')d.origen_id=mapId('deudas',d.origen_id);
+    if(d.origen==='fondo_trabajador_desactivacion')d.origen_id=mapId('trabajadores',d.origen_id);
+  });
+  (DB.in_out||[]).filter(io=>io.es_movimiento_fondo_trabajador).forEach(io=>{
+    io.fondo_trabajador_id=mapId('trabajadores',io.fondo_trabajador_id);
+    io.fondo_operacion_id=mapId('in_out',io.fondo_operacion_id);
+  });
+  trabajadoresFondoPorRemap.forEach(id=>{
+    const t=DB.trabajadores.find(x=>x.id===id);if(!t||!Array.isArray(t.historial_fondo))return;
+    t.historial_fondo.forEach(m=>{
+      if(m.tipo==='dar_fondo'||m.tipo==='devolver_fondo')m.id_operacion=mapId('in_out',m.id_operacion);
+      else if(m.tipo==='descontar_envio'||m.tipo==='cubrir_exceso')m.id_operacion=mapId('envios',m.id_operacion);
+      else if(m.tipo==='pagar_deuda_antigua')m.id_operacion=mapId('deudas',m.id_operacion);
+      else if(m.tipo==='ajuste_desactivacion')m.id_operacion=mapId('trabajadores',m.id_operacion);
+    });
+  });
   return resumen;
 }

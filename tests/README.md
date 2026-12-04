@@ -36,6 +36,7 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
   «Pagar a», incluidos los agrupados por comprador; las automáticas y cerradas
   no ofrecen Editar. También se comprueban cobro, eliminación y Deshacer.
 - Compradores y «Me deben»: nombre completo como presentación preferida y nombre corto como respaldo en listados, detalles, selector, ventas, buscador y WhatsApp «Cobrar a»; no concatenar los dos campos, conservar snapshots/agrupación y no ofrecer mensajero en deudas sin comprador.
+- Fondo de trabajadores: defaults compatibles sin fondo; envíos con saldo cero y saldo parcial; deudas individuales cuando el fondo está habilitado; pago desde una asignación posterior solo para deudas nacidas con saldo cero; reversiones vinculadas a deuda individual; edición de envíos de trabajadores sin descuento inmediato y con vínculo de splits nuevos; grupos para trabajadores sin fondo; exclusión de tarifas de mensajero; descuento inmediato oculto solo en envíos de trabajadores; protección de divisas y validación/fusión de respaldos.
 - Tarifas de mensajeros: recargo dominical configurable (100 por defecto,
   desactivado por defecto), corte de actualización, fecha local de pago/cobro,
   exclusión de operaciones anteriores, tarifa cero, checkbox desactivado,

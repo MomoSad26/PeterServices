@@ -130,9 +130,19 @@ function busquedaInfoRegistro(seccion,r){
     fechas(r.fecha_hora);
     montos(r.cantidad_origen,r.cantidad_destino);
   }else if(seccion==='deudas'){
-    textos(r.persona,r.comprador_nombre,r.comprador_nombre_completo,r.divisa,r.estado,r.tipo,r.nota,r.origen);
-    fechas(r.fecha,r.creado_en,r.fecha_cierre);
-    montos(r.monto);
+    if(r.esGrupoPagarA){
+      textos(r.trabajador?.nombre,'Trabajador','Pagar a',...Object.keys(r.porDivisa||{}),
+        ...r.items.flatMap(d=>[d.persona,d.nota,payloadEnvioParaNotificarDeuda(d)?.destinatario_nombre||'']));
+      fechas(...r.items.flatMap(d=>[d.fecha,d.creado_en]));
+      montos(...Object.values(r.porDivisa||{}),...r.items.map(d=>d.monto));
+    }else{
+      const trabajador=trabajadorPorDeudaPagarA(r);
+      const payload=payloadEnvioParaNotificarDeuda(r);
+      textos(r.persona,r.comprador_nombre,r.comprador_nombre_completo,r.divisa,r.estado,r.tipo,r.nota,r.origen,
+        trabajador?.nombre,payload?.destinatario_nombre||'');
+      fechas(r.fecha,r.creado_en,r.fecha_cierre);
+      montos(r.monto);
+    }
   }
   return info;
 }
@@ -174,18 +184,22 @@ function busquedaDetalleRegistro(seccion,r){
     return `${fmtDateShort(r.fecha_hora)} · ${fmtMoney(r.cantidad_origen)} ${escapeDivisa(r.divisa_origen)} → ${fmtMoney(r.cantidad_destino)} ${escapeDivisa(r.divisa_destino)}${r.nota?' · '+escapeHtml(r.nota):''}`;
   }
   if(seccion==='deudas'){
+    if(r.esGrupoPagarA)return `${r.items.length} envíos pendientes · ${Object.entries(r.porDivisa).map(([dv,m])=>fmtMoney(m)+' '+escapeDivisa(dv)).join(' · ')}`;
     const estado=r.estado==='pendiente'?'Pendiente':(r.estado==='pagado'?'Pagado':'Cobrado');
-    return `${fmtDateShort(r.fecha)} · ${fmtMoney(r.monto)} ${escapeDivisa(r.divisa)} · ${estado}`;
+    const trabajador=trabajadorPorDeudaPagarA(r);
+    const payload=payloadEnvioParaNotificarDeuda(r);
+    return `${fmtDateShort(r.fecha)} · ${fmtMoney(r.monto)} ${escapeDivisa(r.divisa)} · ${estado}${trabajador?' · '+escapeHtml(trabajador.nombre):''}${payload?.destinatario_nombre?' · '+escapeHtml(payload.destinatario_nombre):''}`;
   }
   return '';
 }
 function busquedaTituloRegistro(seccion,r){
+  if(seccion==='deudas'&&r.esGrupoPagarA)return r.trabajador?.nombre||'Trabajador';
   if(seccion==='clientes'||seccion==='trabajadores') return r.nombre||'(sin nombre)';
   if(seccion==='envios') return entityNameForEnvio(r);
   if(seccion==='ventas') return `${fmtMoney(r.cantidad_vendida)} ${nombreDivisaVisible(r.divisa_vendida)} → ${fmtMoney(r.cantidad_recibida)} ${nombreDivisaVisible(r.divisa_recibida)}`;
   if(seccion==='compras') return `${fmtMoney(r.cantidad_pagada)} ${nombreDivisaVisible(r.divisa_pagada)} → ${fmtMoney(r.cantidad_comprada)} ${nombreDivisaVisible(r.divisa_comprada)}`;
   if(seccion==='gastos') return r.concepto||'Gasto';
-  if(seccion==='deudas') return nombreCompradorParaMostrar(r)||r.persona||'Deuda';
+  if(seccion==='deudas') return r.esGrupoPagarA?(r.trabajador?.nombre||'Trabajador'):(nombreCompradorParaMostrar(r)||r.persona||'Deuda');
   if(seccion==='transferencias') return `${fmtMoney(r.cantidad_origen)} ${nombreDivisaVisible(r.divisa_origen)} → ${fmtMoney(r.cantidad_destino)} ${nombreDivisaVisible(r.divisa_destino)}`;
   return 'Registro';
 }
@@ -197,12 +211,12 @@ function busquedaDefiniciones(){
     {key:'ventas',icono:'💱',titulo:'Ventas',registros:(DB.ventas||[])},
     {key:'compras',icono:'🛒',titulo:'Compras',registros:(DB.compras||[])},
     {key:'gastos',icono:'🧾',titulo:'Gastos',registros:(DB.gastos||[])},
-    {key:'deudas',icono:'🤝',titulo:'Deudas',registros:(DB.deudas||[])},
+    {key:'deudas',icono:'🤝',titulo:'Deudas',registros:[...(DB.deudas||[]),...(typeof obtenerGruposPagarATrabajadores==='function'?obtenerGruposPagarATrabajadores().map(g=>({...g,id:g.trabajador_id})):[])]},
     {key:'transferencias',icono:'🔀',titulo:'Transferencias',registros:(DB.transferencias||[])}
   ];
 }
 function busquedaRegistroFechaOrden(seccion,r){
-  const ts=seccion==='deudas'?(r.creado_en||r.fecha||0):(r.fecha_hora||r.fecha_registro||0);
+  const ts=seccion==='deudas'?(r.esGrupoPagarA?r.fecha_ultima:(r.creado_en||r.fecha||0)):(r.fecha_hora||r.fecha_registro||0);
   return Number(ts)||0;
 }
 function buscarEnSecciones(consulta){
@@ -275,7 +289,7 @@ function renderBusqueda(content){
           <div class="busqueda-results">
             ${primeros.map(r=>{
               const archivado=r.archivado;
-              return `<button type="button" class="busqueda-result" data-seccion="${def.key}" data-id="${r.id}">
+              return `<button type="button" class="busqueda-result" data-seccion="${def.key}" data-id="${r.id}" ${r.esGrupoPagarA?'data-grupo-pagar="1"':''}>
                 <span class="busqueda-result-icon" aria-hidden="true">${def.icono}</span>
                 <span class="busqueda-result-main">
                   <span class="busqueda-result-title">${escapeHtml(busquedaTituloRegistro(def.key,r))}${archivado?'<span class="busqueda-badge-archivado">Archivado</span>':''}</span>
@@ -288,7 +302,10 @@ function renderBusqueda(content){
         </section>`;
     }).join('');
     results.querySelectorAll('.busqueda-result').forEach(btn=>{
-      btn.addEventListener('click',()=>busquedaAbrirResultado(btn.dataset.seccion,Number(btn.dataset.id)));
+      btn.addEventListener('click',()=>{
+        if(btn.dataset.grupoPagar==='1')abrirGrupoPagarADesdeBusqueda(Number(btn.dataset.id),refrescar);
+        else busquedaAbrirResultado(btn.dataset.seccion,Number(btn.dataset.id));
+      });
     });
     results.querySelectorAll('[data-ver-todos]').forEach(btn=>{
       btn.addEventListener('click',()=>busquedaVerTodos(btn.dataset.verTodos));

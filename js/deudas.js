@@ -105,7 +105,7 @@ function eliminarDeudaAutomaticaSiPendiente(origen, origen_id){
 }
 
 function deudaCompradorNombre(d){
-  if(!d)return '';
+  if(!d||d.origen==='fondo_trabajador_desactivacion')return '';
   if(d.comprador_nombre)return d.comprador_nombre;
   if(d.comprador_id!=null)return compradorPorId(d.comprador_id)?.nombre||'';
   // En datos legacy sin comprador_id solo se usa el nombre como llave de

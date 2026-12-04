@@ -1,6 +1,6 @@
 # Invariantes del proyecto Remesas
 
-Última actualización: 2026-11-29
+Última actualización: 2026-12-03
 
 Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de instalar actualizaciones. Se deben revisar antes de modificar código funcional, persistencia, navegación, PWA o Android. Si una tarea exige cambiar una de ellas, debe tratarse como una decisión técnica explícita, no como un efecto secundario.
 

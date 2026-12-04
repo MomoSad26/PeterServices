@@ -102,10 +102,12 @@ async function reemplazarImport(incoming){
   }
 }
 function validarFusionFondosTrabajadores(incoming){
+  const emparejados=new Set();
   (incoming.trabajadores||[]).forEach(origen=>{
     const clave=normalizarTexto(String(origen.nombre||''))+'|'+normalizarTexto(String(origen.telefono||''));
     const local=(DB.trabajadores||[]).find(t=>
-      normalizarTexto(String(t.nombre||''))+'|'+normalizarTexto(String(t.telefono||''))===clave);
+      !emparejados.has(t.id)&&normalizarTexto(String(t.nombre||''))+'|'+normalizarTexto(String(t.telefono||''))===clave);
+    if(local)emparejados.add(local.id);
     if(!local)return;
     const saldo=(fondo)=>Object.values(fondo||{}).some(v=>Number(v)>0);
     const localHist=Array.isArray(local.historial_fondo)?local.historial_fondo:[];

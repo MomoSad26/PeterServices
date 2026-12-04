@@ -509,6 +509,11 @@ function guardarEdicionEnvio(e,nuevo){
         usadas.add(d.id);d.origen_detalle_id=splits.length?split.id:null;
         d.persona=personaDeudaEnvio(e,split);
         if(e.trabajador_id!=null)d.trabajador_id=e.trabajador_id;else delete d.trabajador_id;
+        if(d.fondo_exceso_trabajador&&d.divisa!==split.divisa){
+          // Cambiar la divisa invalida la opción de pagar este faltante con
+          // un fondo posterior; se conserva el importe ya cubierto para balance.
+          d.fondo_sin_saldo_al_crear=false;d.fondo_sin_saldo_divisa=split.divisa;
+        }
         d.monto=split.cantidad;d.divisa=split.divisa;d.fecha=e.fecha_hora;d.nota=e.nota||'Registrado desde envío';
         if(d.estado==='pagado'&&deudaEnvioDescuentaBalance(d,e))adjustBalance(d.divisa,-Number(d.monto||0));
       }else{

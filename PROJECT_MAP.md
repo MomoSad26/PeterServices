@@ -1,6 +1,6 @@
 # Mapa del proyecto Remesas
 
-Última actualización: 2026-11-26
+Última actualización: 2026-12-03
 
 Índice de navegación. Lee la sección pertinente; no abras todos los archivos por defecto. Las reglas obligatorias están en `docs/INVARIANTS.md` y las relaciones entre módulos en `docs/DEPENDENCY_MAP.md`.
 

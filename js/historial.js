@@ -508,6 +508,7 @@ function guardarEdicionEnvio(e,nuevo){
       if(d){
         usadas.add(d.id);d.origen_detalle_id=splits.length?split.id:null;
         d.persona=personaDeudaEnvio(e,split);
+        if(e.trabajador_id!=null)d.trabajador_id=e.trabajador_id;else delete d.trabajador_id;
         d.monto=split.cantidad;d.divisa=split.divisa;d.fecha=e.fecha_hora;d.nota=e.nota||'Registrado desde envío';
         if(d.estado==='pagado'&&deudaEnvioDescuentaBalance(d,e))adjustBalance(d.divisa,-Number(d.monto||0));
       }else{

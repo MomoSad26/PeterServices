@@ -1412,6 +1412,24 @@ function pruebasEstaticas(){
     check(fondoEnEdicion.saldo===0&&fondoEnEdicion.consumo&&fondoEnEdicion.deudas===0,
       'al añadir un split nuevo durante la edición, el fondo disponible se aplica una sola vez');
 
+    const bloqueoAmbigua=await fondoApp.p.evaluate((divisa)=>{
+      const t={id:nextId('trabajadores'),nombre:'Trabajador Split Ambiguo',activo:1,con_fondo:true,
+        fondo:{[divisa]:10},historial_fondo:[]};
+      DB.trabajadores.push(t);
+      const e={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),divisa_ganancia:divisa,
+        entregas:[{id:'ambigua-1',cantidad:5,divisa},{id:'ambigua-2',cantidad:5,divisa}]};
+      DB.envios.push(e);
+      const d={id:nextId('deudas'),tipo:'pagar_a',persona:t.nombre,monto:5,divisa,fecha:Date.now(),creado_en:Date.now(),
+        estado:'pendiente',origen:'envio',origen_id:e.id,trabajador_id:t.id,fondo_exceso_trabajador:true,fondo_sin_saldo_al_crear:true};
+      DB.deudas.push(d);
+      const ambigua=deudaEnvioEntregaAmbigua(d,e);
+      procesarPagoDesdeFondoTrabajador(d,t,()=>{});
+      return {ambigua,estado:d.estado,fondo:t.fondo[divisa]};
+    },D1);
+    check(bloqueoAmbigua.ambigua&&bloqueoAmbigua.estado==='pendiente'&&bloqueoAmbigua.fondo===10,
+      'una deuda con split ambiguo no puede pagarse desde el fondo ni consumir saldo');
+    await F.clic('#ad-ok',200);
+
     const inOutProtegido=await fondoApp.p.evaluate(([divisa,workerId])=>{
       const io={id:nextId('in_out'),tipo:'salida',cantidad:1,divisa,fecha_hora:Date.now(),nota:'Fondo protegido',
         es_movimiento_fondo_trabajador:true,fondo_trabajador_id:workerId};

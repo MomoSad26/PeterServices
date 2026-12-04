@@ -78,7 +78,7 @@ function aplicarFondoAEnvioTrabajador(envio,entregas){
       const d=crearDeudaAutomatica({tipo:'pagar_a',persona:personaDeudaEnvio(envio,split),monto:faltante,divisa:split.divisa,
         fecha:envio.fecha_hora,nota:(envio.nota||'Registrado desde envío')+' · Exceso de fondo',origen:'envio',origen_id:envio.id,
         origen_detalle_id:Array.isArray(envio.entregas)&&envio.entregas.length?split.id:null,trabajador_id:t.id});
-      d.trabajador_id=t.id;d.afecta_balance=1;d.fondo_exceso_trabajador=true;
+      d.trabajador_id=t.id;d.afecta_balance=1;d.fondo_exceso_trabajador=true;d.fondo_sin_saldo_al_crear=cubierto===0;
     }
   });return true;
 }

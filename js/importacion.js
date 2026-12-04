@@ -265,6 +265,9 @@ function mergeImport(incoming){
               existing.historial_fondo=JSON.parse(JSON.stringify(historialOrigen));
               trabajadoresFondoPorRemap.add(existing.id);changed=true;
             }else{
+              // La preferencia "con fondo" sin movimientos ni saldo puede
+              // recuperarse del respaldo sin tocar balances existentes.
+              if(!localTieneEstado&&r.con_fondo===true&&existing.con_fondo!==true){existing.con_fondo=true;changed=true;}
               if(typeof existing.con_fondo!=='boolean'){existing.con_fondo=false;changed=true;}
               if(!existing.fondo||typeof existing.fondo!=='object'||Array.isArray(existing.fondo)){existing.fondo={};changed=true;}
               if(!Array.isArray(existing.historial_fondo)){existing.historial_fondo=[];changed=true;}

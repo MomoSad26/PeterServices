@@ -438,6 +438,7 @@ function estadoBadgeHtml(estado){
 }
 
 function deudaDescuentaAlPagar(d){
+  if(d.pagada_desde_fondo_trabajador)return false;
   if(d.fondo_exceso_trabajador&&d.origen!=='envio')return true;
   if(d.origen==='envio'){
     const envio=DB.envios.find(e=>e.id===d.origen_id);

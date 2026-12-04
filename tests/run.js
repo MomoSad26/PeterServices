@@ -1483,17 +1483,23 @@ function pruebasEstaticas(){
 
     const respaldoFondo=await fondoApp.p.evaluate((divisa,id)=>{
       const base={divisas:[{id:1,nombre:divisa}],clientes:[],trabajadores:[],envios:[],ventas:[],compras:[],gastos:[],in_out:[],deudas:[]};
-      let divisaInvalida=false,historialInvalido=false,fondoInconsistente=false,conflictoFusion=false,estadoIgual=false;
+      let divisaInvalida=false,historialInvalido=false,fondoInconsistente=false,trabajadorMarcaInvalido=false,marcaValida=false,conflictoFusion=false,estadoIgual=false;
       try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',con_fondo:true,fondo:{OTRA:3}}]});}catch(e){divisaInvalida=true;}
       try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',historial_fondo:[{tipo:'desconocido',divisa,fecha:Date.now(),importe:1}]}]});}catch(e){historialInvalido=true;}
       try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',con_fondo:false,fondo:{[divisa]:2}}]});}catch(e){fondoInconsistente=true;}
+      const trabajadorRespaldo={id:2,nombre:'Trabajador',con_fondo:true,fondo:{},historial_fondo:[]};
+      const deudaMarcada={id:1,tipo:'pagar_a',trabajador_id:2,divisa,monto:5,estado:'pendiente',
+        fondo_exceso_trabajador:true,fondo_sin_saldo_al_crear:true,fondo_sin_saldo_divisa:divisa,
+        fondo_cubierto_al_crear:0,fondo_sin_saldo_trabajador_id:2};
+      try{validarRespaldoImportable({...base,trabajadores:[trabajadorRespaldo],deudas:[{...deudaMarcada,fondo_sin_saldo_trabajador_id:3}]});}catch(e){trabajadorMarcaInvalido=true;}
+      try{validarRespaldoImportable({...base,trabajadores:[trabajadorRespaldo],deudas:[deudaMarcada]});marcaValida=true;}catch(e){}
       const local=DB.trabajadores.find(t=>t.id===id);
       const copia=JSON.parse(JSON.stringify(local));
       try{validarFusionFondosTrabajadores({trabajadores:[{...copia,fondo:{[divisa]:99}}]});}catch(e){conflictoFusion=true;}
       try{validarFusionFondosTrabajadores({trabajadores:[JSON.parse(JSON.stringify(local))]});estadoIgual=true;}catch(e){}
-      return {divisaInvalida,historialInvalido,fondoInconsistente,conflictoFusion,estadoIgual};
+      return {divisaInvalida,historialInvalido,fondoInconsistente,trabajadorMarcaInvalido,marcaValida,conflictoFusion,estadoIgual};
     },[D1,fondoBase.trabajadorId]);
-    check(respaldoFondo.divisaInvalida&&respaldoFondo.historialInvalido&&respaldoFondo.fondoInconsistente&&respaldoFondo.conflictoFusion&&respaldoFondo.estadoIgual,
+    check(respaldoFondo.divisaInvalida&&respaldoFondo.historialInvalido&&respaldoFondo.fondoInconsistente&&respaldoFondo.trabajadorMarcaInvalido&&respaldoFondo.marcaValida&&respaldoFondo.conflictoFusion&&respaldoFondo.estadoIgual,
       'los respaldos rechazan divisas e historiales inválidos y bloquean fusiones con fondos divergentes, pero aceptan snapshots iguales');
     await fondoApp.ctx.close();
 

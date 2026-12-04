@@ -437,6 +437,7 @@ function estadoBadgeHtml(estado){
 }
 
 function deudaDescuentaAlPagar(d){
+  if(d.fondo_exceso_trabajador)return true;
   if(d.origen==='envio'){
     const envio=DB.envios.find(e=>e.id===d.origen_id);
     return deudaEnvioDescuentaBalance(d,envio);
@@ -730,6 +731,29 @@ function openAsignarEntregaManual(deudaId,envioId,onChange){
   });
 }
 
+function procesarPagoDesdeFondoTrabajador(d,t,onChange){
+  const importe=round2(Number(d.monto)||0),disponible=fondoTrabajadorDisponible(t,d.divisa);
+  const cubierto=round2(Math.min(disponible,importe)),faltante=round2(importe-cubierto);
+  if(cubierto<=0){toast('El fondo ya no tiene saldo suficiente.');onChange&&onChange();return;}
+  t.fondo[d.divisa]=round2(disponible-cubierto);
+  const envio=d.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;
+  registrarHistorialFondoTrabajador(t,faltante>0?'cubrir_exceso':'descontar_envio',d.divisa,cubierto,
+    faltante>0?'Fondo aplicado al pago; resto creado como Pagar a':'Deuda antigua pagada con fondo',envio?envio.id:d.id);
+  d.estado='pagado';d.fecha_cierre=Date.now();d.pagada_desde_fondo_trabajador=true;
+  if(faltante>0){
+    DB.deudas.push({id:nextId('deudas'),tipo:'pagar_a',persona:'Faltante de '+d.persona,monto:faltante,divisa:d.divisa,
+      fecha:Date.now(),creado_en:Date.now(),afecta_balance:1,estado:'pendiente',fecha_cierre:null,
+      nota:'Faltante de deuda anterior cubierta parcialmente con fondo ('+d.id+')',
+      origen:'fondo_trabajador_exceso',origen_id:d.id,trabajador_id:t.id,fondo_exceso_trabajador:true});
+  }
+  save();closeModal();toast(faltante>0?'Deuda pagada con fondo; el faltante quedó en Pagar a':'Deuda pagada con fondo');
+  onChange&&onChange();
+  if(envio){
+    const payload=payloadEnvioParaNotificarDeuda(d);
+    if(payload)ofrecerNotificarWhatsApp(payload,d.fecha_cierre);
+  }
+}
+
 function openDeudaDetalle(id, onChange){
   const d = DB.deudas.find(x=>x.id===id);
   if(!d) return;
@@ -804,10 +828,21 @@ function openDeudaDetalle(id, onChange){
     else enviarDeudaManualAMensajero(d,()=>actualizarFila(d));
   };
 
+  let omitirPreguntaFondo=false;
   const cerrarBtn = document.getElementById('dd-cerrar');
   if(cerrarBtn){
     cerrarBtn.onclick = ()=>{
       if(!esMeDeben){
+        const trabajadorFondo=trabajadorPorDeudaPagarA(d);
+        if(!omitirPreguntaFondo&&deudaPuedeDescontarseDeFondo(d,trabajadorFondo)){
+          openModal('<div class="modal-title">¿Descontar de su fondo?</div>'+ 
+            '<div class="modal-msg">Esta deuda es anterior a la entrega de fondos a '+escapeHtml(trabajadorFondo.nombre)+'. ¿Desea descontar '+fmtMoney(d.monto)+' '+escapeDivisa(d.divisa)+' de su fondo?</div>'+ 
+            '<div class="modal-actions"><button class="btn btn-outline btn-block" id="dd-fondo-no">No, pagar del balance</button>'+ 
+            '<button class="btn btn-primary btn-block" id="dd-fondo-si">Sí, descontar del fondo</button></div>');
+          document.getElementById('dd-fondo-no').onclick=()=>{closeModal();omitirPreguntaFondo=true;cerrarBtn.onclick();omitirPreguntaFondo=false;};
+          document.getElementById('dd-fondo-si').onclick=()=>{closeModal();procesarPagoDesdeFondoTrabajador(d,trabajadorFondo,onChange);};
+          return;
+        }
         const envioOrigen = d.origen==='envio' ? DB.envios.find(x=>x.id===d.origen_id) : null;
         if(envioOrigen && deudaEnvioEntregaAmbigua(d,envioOrigen)){
           alertDialog('Pago bloqueado','No se puede marcar esta deuda como pagada porque su entrega no está identificada. Use «Asignar entrega correcta» y vuelva a intentarlo.');
@@ -908,7 +943,9 @@ function openDeudaDetalle(id, onChange){
           adjustBalance(d.divisa, -d.monto);
         }
       } else if(d.tipo==='pagar_a' && d.estado==='pagado'){
-        if(d.origen==='envio'){
+        if(d.pagada_desde_fondo_trabajador){
+          // El fondo ya absorbió el pago; eliminar solo el registro no cambia el balance.
+        }else if(d.origen==='envio'){
           const envioOrigen = DB.envios.find(x=>x.id===d.origen_id);
           if(deudaEnvioDescuentaBalance(d,envioOrigen)){
             adjustBalance(d.divisa,Number(d.monto||0));
@@ -1172,6 +1209,8 @@ function mensajeroDeDeuda(d, envio){
 }
 // {estado:'aplica'|'sin_divisa'|'no_aplica', mensajero}
 function tarifaMensajeroAplicable(d, envio){
+  // Un trabajador realiza su propia entrega: nunca genera tarifa de mensajero.
+  if(d?.tipo==='pagar_a'&&trabajadorPorDeudaPagarA(d))return {estado:'no_aplica',mensajero:null};
   // «Pagar a»: los envíos se asocian al mensajero por destinatario; las
   // deudas manuales solo pueden tener tarifa si se notificaron explícitamente.
   // Las deudas de compra permanecen fuera de este flujo.

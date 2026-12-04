@@ -138,7 +138,6 @@ function deudasEnvioConEntregaAmbigua(envio){
 }
 function deudaEnvioDescuentaBalance(deuda,envio){
   if(deuda?.pagada_desde_fondo_trabajador)return false;
-  if(deuda?.fondo_exceso_trabajador)return true;
   if(!envio)return true;
   const resolucion=resolverEntregaEnvioDeDeuda(deuda,envio);
   if(resolucion.estado==='ambigua')return false;

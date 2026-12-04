@@ -141,7 +141,7 @@ function abrirMovimientoFondoTrabajador(trabajadorId,modo,onDone){
   `);
   document.getElementById('tfondo-cancel').onclick=closeModal;
   document.getElementById('tfondo-ok').onclick=()=>{
-    const valores=[...document.querySelectorAll('[data-fondo-divisa]')].map(el=>({divisa:el.dataset.fondoDivisa,importe:Number(el.value||0)})).filter(x=>x.importe!==0);
+    const valores=[...document.querySelectorAll('[data-fondo-divisa]')].map(el=>({divisa:el.dataset.fondoDivisa,importe:round2(Number(el.value||0))})).filter(x=>x.importe!==0);
     if(!valores.length){toast('Introduzca al menos un importe.');return;}
     for(const x of valores){
       const d=findDivisa(x.divisa),max=modo==='dar'?Math.max(0,Number(d?.saldo)||0):fondoTrabajadorDisponible(t,x.divisa);

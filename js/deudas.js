@@ -737,8 +737,11 @@ function procesarPagoDesdeFondoTrabajador(d,t,onChange){
   if(cubierto<=0){toast('El fondo ya no tiene saldo suficiente.');onChange&&onChange();return;}
   t.fondo[d.divisa]=round2(disponible-cubierto);
   const envio=d.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;
-  registrarHistorialFondoTrabajador(t,faltante>0?'cubrir_exceso':'descontar_envio',d.divisa,cubierto,
-    faltante>0?'Fondo aplicado al pago; resto creado como Pagar a':'Deuda antigua pagada con fondo',envio?envio.id:d.id);
+  // Cada pago antiguo queda vinculado a su propia deuda, nunca al envío
+  // completo: un envío puede tener varios splits y pagos independientes.
+  registrarHistorialFondoTrabajador(t,'pagar_deuda_antigua',d.divisa,cubierto,
+    faltante>0?'Fondo aplicado al pago; resto creado como Pagar a':'Deuda antigua pagada con fondo',d.id);
+  d.fondo_pago_monto=cubierto;d.fondo_pago_faltante=faltante;
   d.estado='pagado';d.fecha_cierre=Date.now();d.pagada_desde_fondo_trabajador=true;
   if(faltante>0){
     DB.deudas.push({id:nextId('deudas'),tipo:'pagar_a',persona:'Faltante de '+d.persona,monto:faltante,divisa:d.divisa,
@@ -748,7 +751,7 @@ function procesarPagoDesdeFondoTrabajador(d,t,onChange){
   }
   save();closeModal();toast(faltante>0?'Deuda pagada con fondo; el faltante quedó en Pagar a':'Deuda pagada con fondo');
   onChange&&onChange();
-  if(envio){
+  if(envio&&faltante===0){
     const payload=payloadEnvioParaNotificarDeuda(d);
     if(payload)ofrecerNotificarWhatsApp(payload,d.fecha_cierre);
   }
@@ -783,7 +786,8 @@ function openDeudaDetalle(id, onChange){
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">
       <div class="sumrow"><span class="k">Persona / Entidad</span><span class="v">${escapeHtml(textoDivisasVisibles(personaDetalle))}</span></div>
       ${nombreCompradorDetalle && !personaEsComprador ? `<div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(nombreCompradorDetalle)}</span></div>` : ''}
-      <div class="sumrow"><span class="k">Monto</span><span class="v">${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)}</span></div>
+      <div class="sumrow"><span class="k">${d.pagada_desde_fondo_trabajador?"Monto original":"Monto"}</span><span class="v">${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)}</span></div>
+      ${d.pagada_desde_fondo_trabajador?`<div class="sumrow"><span class="k">Cubierto con fondo</span><span class="v">${fmtMoney(d.fondo_pago_monto||0)} ${escapeDivisa(d.divisa)}</span></div>${Number(d.fondo_pago_faltante||0)>0?`<div class="sumrow"><span class="k">Faltante en otra deuda</span><span class="v">${fmtMoney(d.fondo_pago_faltante)} ${escapeDivisa(d.divisa)}</span></div>`:""}`:""}
       <div class="sumrow"><span class="k">Fecha del registro</span><span class="v">${fmtDateShort(d.fecha)}</span></div>
       <div class="sumrow"><span class="k">Etiqueta</span><span class="v">${esMeDeben ? meDebenBadgeHtml(d) : afectaBalanceBadgeHtml(d)}</span></div>
       <div class="sumrow"><span class="k">Estado</span><span class="v">${estadoBadgeHtml(d.estado)}</span></div>
@@ -944,7 +948,17 @@ function openDeudaDetalle(id, onChange){
         }
       } else if(d.tipo==='pagar_a' && d.estado==='pagado'){
         if(d.pagada_desde_fondo_trabajador){
-          // El fondo ya absorbió el pago; eliminar solo el registro no cambia el balance.
+          const t=trabajadorPorDeudaPagarA(d);
+          // Al eliminar este pago se revierte el consumo y sus posibles
+          // faltantes asociados, sin confundir otras entregas del mismo envío.
+          if(t)revertirHistorialFondoTrabajador(t,d.id,'Reversión de pago antiguo con fondo');
+          const faltantes=DB.deudas.filter(x=>x.tipo==='pagar_a'&&x.origen==='fondo_trabajador_exceso'&&String(x.origen_id)===String(d.id));
+          faltantes.forEach(x=>{
+            if(x.estado==='pagado')adjustBalance(x.divisa,Number(x.monto||0));
+            revertirTarifaMensajero(x);
+          });
+          const idsFaltantes=new Set(faltantes.map(x=>x.id));
+          DB.deudas=DB.deudas.filter(x=>!idsFaltantes.has(x.id));
         }else if(d.origen==='envio'){
           const envioOrigen = DB.envios.find(x=>x.id===d.origen_id);
           if(deudaEnvioDescuentaBalance(d,envioOrigen)){

@@ -12,6 +12,7 @@ function renderInOut(content){
 }
 function inOutRowHtml(io){
   const esEntrada = io.tipo==='entrada';
+  const protegido=!!io.es_movimiento_fondo_trabajador;
   return `
     <div class="list-item" data-id="${io.id}">
       <div class="avatar">${esEntrada?'📥':'📤'}</div>
@@ -23,7 +24,7 @@ function inOutRowHtml(io){
         <div class="li-amount ${esEntrada?'':'neg'}">${esEntrada?'+':'-'}${fmtMoney(io.cantidad)}</div>
         <div class="li-sub">${escapeDivisa(io.divisa)}</div>
       </div>
-      <button class="icon-action-btn edit-btn" data-id="${io.id}" aria-label="Editar movimiento">✏️</button>
+      ${protegido?'<span class="badge badge-informativo">Fondo protegido</span>':`<button class="icon-action-btn edit-btn" data-id="${io.id}" aria-label="Editar movimiento">✏️</button>`}
     </div>`;
 }
 function openInOutForm(onSaved, prefill){
@@ -89,6 +90,7 @@ function openInOutDetalle(id, onChange, opts={}){
       <div class="sumrow"><span class="k">Fecha y hora</span><span class="v">${fmtDate(io.fecha_hora)}</span></div>
       <div class="sumrow"><span class="k">Nota</span><span class="v">${escapeHtml(io.nota || 'Sin nota')}</span></div>
     </div>
+    ${io.es_movimiento_fondo_trabajador?'<div class="hint">Movimiento del fondo de un trabajador. Se conserva vinculado al historial del fondo y no puede editarse ni eliminarse desde In/Out.</div>':`
     <div class="modal-actions">
       <button class="btn btn-outline btn-block" id="iod-close">Cerrar</button>
       <button class="btn btn-danger btn-block" id="iod-del">Eliminar</button>
@@ -96,15 +98,18 @@ function openInOutDetalle(id, onChange, opts={}){
     <div class="modal-actions">
       <button class="btn btn-primary btn-block" id="iod-edit">✏️ Editar</button>
       <button class="btn btn-primary btn-block" id="iod-duplicar">📋 Duplicar</button>
-    </div>
+    </div>`}
   `);
-  document.getElementById('iod-duplicar').onclick = ()=> duplicarInOut(io.id, opts.alCrear || onChange);
-  document.getElementById('iod-edit').onclick = ()=>{
+  const duplicarBtn=document.getElementById('iod-duplicar');
+  if(duplicarBtn)duplicarBtn.onclick=()=>duplicarInOut(io.id,opts.alCrear||onChange);
+  const editarBtn=document.getElementById('iod-edit');
+  if(editarBtn)editarBtn.onclick = ()=>{
     closeModal();
     openInOutEditModal(io.id, onChange);
   };
   document.getElementById('iod-close').onclick = volverDesdeDetalleMovimiento;
-  document.getElementById('iod-del').onclick = ()=>{
+  const eliminarBtn=document.getElementById('iod-del');
+  if(eliminarBtn)eliminarBtn.onclick = ()=>{
     closeModal();
     confirmDialog(`¿Eliminar el movimiento ${io.tipo==='entrada'?'📥 Entrada':'📤 Salida'} de ${fmtMoney(io.cantidad)} ${escapeDivisa(io.divisa)}${io.nota ? ' ('+escapeHtml(io.nota)+')' : ''}?`, ()=> eliminarConDeshacer('Movimiento eliminado', ()=>{
       adjustBalance(io.divisa, esEntrada ? -io.cantidad : io.cantidad);
@@ -116,6 +121,7 @@ function openInOutDetalle(id, onChange, opts={}){
 
 function duplicarInOut(id, onSaved){
   const io = DB.in_out.find(x=>x.id===id);
+  if(io?.es_movimiento_fondo_trabajador){alertDialog('Movimiento protegido','Este movimiento pertenece al fondo de un trabajador y no se puede duplicar.');return;}
   if(!io){ closeModal(); alertDialog('No se pudo duplicar', 'No se pudo duplicar porque el registro original ya no existe.'); return; }
   closeModal();
   openInOutForm(onSaved, copiaParaDuplicar(io));
@@ -123,6 +129,7 @@ function duplicarInOut(id, onSaved){
 
 function openInOutEditModal(id, onSaved){
   const io = DB.in_out.find(x=>x.id===id);
+  if(io?.es_movimiento_fondo_trabajador){alertDialog('Movimiento protegido','Este movimiento pertenece al fondo de un trabajador y no se puede editar.');return;}
   if(!io){ toast('Movimiento no encontrado'); return; }
   openModal(`
     <div class="modal-title">Editar movimiento</div>

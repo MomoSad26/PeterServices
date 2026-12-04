@@ -59,6 +59,8 @@ function validarRespaldoImportable(incoming){
         if(!registro.fondo_exceso_trabajador||typeof registro.fondo_sin_saldo_al_crear!=='boolean'||
            typeof registro.fondo_sin_saldo_divisa!=='string'||!registro.fondo_sin_saldo_divisa.trim()||
            !divisasFondo.has(registro.fondo_sin_saldo_divisa)||
+           !Number.isSafeInteger(Number(registro.fondo_sin_saldo_trabajador_id))||
+           !(incoming.trabajadores||[]).some(t=>String(t.id)===String(registro.fondo_sin_saldo_trabajador_id))||
            !Number.isFinite(Number(registro.fondo_cubierto_al_crear))||Number(registro.fondo_cubierto_al_crear)<0){
           throw new Error('Los datos de cobertura y saldo inicial de un faltante de fondo no son válidos.');
         }
@@ -232,6 +234,7 @@ function mergeImport(incoming){
       }
       if(t==='deudas'){
         if(r.trabajador_id!=null&&mapas.trabajadores.has(r.trabajador_id))r.trabajador_id=mapas.trabajadores.get(r.trabajador_id);
+        if(r.fondo_sin_saldo_trabajador_id!=null&&mapas.trabajadores.has(r.fondo_sin_saldo_trabajador_id))r.fondo_sin_saldo_trabajador_id=mapas.trabajadores.get(r.fondo_sin_saldo_trabajador_id);
         if(r.origen&&r.origen_id!=null){
           const ot=r.origen==='venta'?'ventas':(r.origen==='compra'?'compras':(r.origen==='envio'?'envios':
             (r.origen==='fondo_trabajador_desactivacion'?'trabajadores':(r.origen==='fondo_trabajador_exceso'?'deudas':null))));

@@ -1284,7 +1284,7 @@ function pruebasEstaticas(){
     seccion('10b. Fondo de trabajadores: saldo, deudas, grupos y respaldos');
     const fondoApp=await nuevaApp();
     const F=ayudantes(fondoApp.p);
-    const fondoBase=await fondoApp.p.evaluate((divisa)=>{
+    const fondoBase=await fondoApp.p.evaluate(([divisa,otraDivisa])=>{
       const t={id:nextId('trabajadores'),nombre:'Trabajador Fondo Cero',telefono:'5550001',fecha_registro:Date.now(),activo:1,con_fondo:true,fondo:{},historial_fondo:[]};
       DB.trabajadores.push(t);
       const envio={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:20,moneda:'USD',precio:1,ganancia:0,divisa_ganancia:divisa,descuenta_ahora:0,entregas:[]};
@@ -1296,13 +1296,17 @@ function pruebasEstaticas(){
       t.fondo[divisa]=30;
       t.historial_fondo.push({fecha:Number(deuda.creado_en||deuda.fecha)+1000,tipo:'dar_fondo',divisa,importe:30,nota:'Fondo posterior de prueba',id_operacion:null});
       const elegible=deudaPuedeDescontarseDeFondo(deuda,t);
+      t.fondo[otraDivisa]=5;deuda.divisa=otraDivisa;
+      const elegibleDivisaCambiada=deudaPuedeDescontarseDeFondo(deuda,t);
+      deuda.divisa=divisa;delete t.fondo[otraDivisa];
       if(elegible)procesarPagoDesdeFondoTrabajador(deuda,t,()=>{});
       return {trabajadorId:t.id,deudaId:deuda.id,monto:deuda.monto,esExceso:deuda.fondo_exceso_trabajador,
         saldoCeroAlCrear:deuda.fondo_sin_saldo_al_crear,grupos:gruposCero.length,elegible,
         descuentaBalance:deudaEnvioDescuentaBalance(deuda,envio),
         estado:deuda.estado,fondoRestante:t.fondo[divisa],balanceAntes:saldoAntes,balanceDespues:findDivisa(divisa).saldo,
-        movimientoPago:t.historial_fondo.some(m=>m.tipo==='pagar_deuda_antigua'&&String(m.id_operacion)===String(deuda.id))};
-    },D1);
+        movimientoPago:t.historial_fondo.some(m=>m.tipo==='pagar_deuda_antigua'&&String(m.id_operacion)===String(deuda.id)),
+        elegibleDivisaCambiada};
+    },[D1,D2]);
     const defaultsFondo=await fondoApp.p.evaluate(()=>{
       const t={id:nextId('trabajadores'),nombre:'Trabajador Antiguo'};
       asegurarFondoTrabajador(t);
@@ -1313,7 +1317,7 @@ function pruebasEstaticas(){
 
     check(fondoBase.esExceso&&fondoBase.saldoCeroAlCrear&&fondoBase.grupos===0&&!fondoBase.descuentaBalance,
       'un trabajador con fondo habilitado y saldo cero genera una deuda individual, no un grupo');
-    check(fondoBase.elegible&&fondoBase.estado==='pagado'&&fondoBase.fondoRestante===10&&
+    check(fondoBase.elegible&&!fondoBase.elegibleDivisaCambiada&&fondoBase.estado==='pagado'&&fondoBase.fondoRestante===10&&
       fondoBase.balanceAntes===fondoBase.balanceDespues&&fondoBase.movimientoPago,
       'una deuda nacida con fondo cero puede pagarse con una asignación posterior sin volver a descontar el balance general');
 

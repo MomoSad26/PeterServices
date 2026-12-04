@@ -41,7 +41,17 @@ function validarRespaldoImportable(incoming){
       if(nombre==='trabajadores'){
         if(registro.con_fondo!==undefined&&typeof registro.con_fondo!=='boolean')throw new Error('El indicador de fondo de un trabajador no es válido.');
         if(registro.fondo!==undefined&&(!esObjeto(registro.fondo)||Object.values(registro.fondo).some(v=>!Number.isFinite(Number(v))||Number(v)<0)))throw new Error('El fondo de un trabajador contiene importes inválidos.');
+        const divisasValidas=new Set((incoming.divisas||[]).map(d=>String(d?.nombre||'')));
+        if(Object.keys(registro.fondo||{}).some(divisa=>!divisasValidas.has(divisa)))throw new Error('El fondo de un trabajador hace referencia a una divisa que no existe en el respaldo.');
         if(registro.historial_fondo!==undefined&&!Array.isArray(registro.historial_fondo))throw new Error('El historial de fondo de un trabajador no es válido.');
+        const tiposFondo=new Set(['dar_fondo','devolver_fondo','descontar_envio','cubrir_exceso','ajuste_desactivacion','reversion_envio','pagar_deuda_antigua']);
+        (registro.historial_fondo||[]).forEach(m=>{
+          if(!esObjeto(m)||!tiposFondo.has(m.tipo)||typeof m.divisa!=='string'||!m.divisa.trim()||
+             !divisasValidas.has(m.divisa)||!Number.isFinite(Number(m.fecha))||Number(m.fecha)<=0||
+             !Number.isFinite(Number(m.importe))||Number(m.importe)<0){
+            throw new Error('El historial de fondo de un trabajador contiene un movimiento inválido o sin divisa válida.');
+          }
+        });
       }
       if(nombre==='divisas'){
         if(typeof registro.nombre!=='string' || !registro.nombre.trim()){
@@ -173,7 +183,8 @@ function mergeImport(incoming){
     }
     if(t==='deudas'){
       if(r.origen&&r.origen_id!=null){
-        const ot=r.origen==='venta'?'ventas':(r.origen==='compra'?'compras':(r.origen==='envio'?'envios':null));
+        const ot=r.origen==='venta'?'ventas':(r.origen==='compra'?'compras':(r.origen==='envio'?'envios':
+          (r.origen==='fondo_trabajador_desactivacion'?'trabajadores':(r.origen==='fondo_trabajador_exceso'?'deudas':null))));
         const oi=ot&&mapas[ot].has(r.origen_id)?mapas[ot].get(r.origen_id):r.origen_id;
         return `origen:${r.origen}:${oi}:${r.tipo}:${String(r.origen_detalle_id??'')}`;
       }
@@ -325,6 +336,16 @@ function mergeImport(incoming){
   // Remapea las referencias de cada movimiento del fondo una vez que ya se
   // conocen los IDs locales de trabajadores, envíos, deudas y movimientos.
   const mapId=(tabla,id)=>id!=null&&mapas[tabla]?.has(id)?mapas[tabla].get(id):id;
+  // Las deudas de faltante pueden aparecer antes que su deuda padre en un
+  // respaldo. Reasigna las relaciones después de conocer todos los IDs.
+  (DB.deudas||[]).forEach(d=>{
+    if(d.origen==='fondo_trabajador_exceso')d.origen_id=mapId('deudas',d.origen_id);
+    if(d.origen==='fondo_trabajador_desactivacion')d.origen_id=mapId('trabajadores',d.origen_id);
+  });
+  (DB.in_out||[]).filter(io=>io.es_movimiento_fondo_trabajador).forEach(io=>{
+    io.fondo_trabajador_id=mapId('trabajadores',io.fondo_trabajador_id);
+    io.fondo_operacion_id=mapId('in_out',io.fondo_operacion_id);
+  });
   trabajadoresFondoPorRemap.forEach(id=>{
     const t=DB.trabajadores.find(x=>x.id===id);if(!t||!Array.isArray(t.historial_fondo))return;
     t.historial_fondo.forEach(m=>{

@@ -1281,6 +1281,86 @@ function pruebasEstaticas(){
     fs.rmSync(path.dirname(rmb), {recursive:true, force:true});
     await ctx.close();
 
+    seccion('10b. Fondo de trabajadores: saldo, deudas, grupos y respaldos');
+    const fondoApp=await nuevaApp();
+    const F=ayudantes(fondoApp.p);
+    const fondoBase=await fondoApp.p.evaluate((divisa)=>{
+      const t={id:nextId('trabajadores'),nombre:'Trabajador Fondo Cero',telefono:'5550001',fecha_registro:Date.now(),activo:1,con_fondo:true,fondo:{},historial_fondo:[]};
+      DB.trabajadores.push(t);
+      const envio={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:20,moneda:'USD',precio:1,ganancia:0,divisa_ganancia:divisa,descuenta_ahora:0,entregas:[]};
+      DB.envios.push(envio);
+      aplicarFondoAEnvioTrabajador(envio,[{id:'split-saldo-cero',cantidad:20,divisa}]);
+      const deuda=DB.deudas.find(d=>d.origen==='envio'&&d.origen_id===envio.id);
+      const gruposCero=obtenerGruposPagarATrabajadores();
+      const saldoAntes=findDivisa(divisa).saldo;
+      t.fondo[divisa]=30;
+      t.historial_fondo.push({fecha:Number(deuda.creado_en||deuda.fecha)+1000,tipo:'dar_fondo',divisa,importe:30,nota:'Fondo posterior de prueba',id_operacion:null});
+      const elegible=deudaPuedeDescontarseDeFondo(deuda,t);
+      if(elegible)procesarPagoDesdeFondoTrabajador(deuda,t,()=>{});
+      return {trabajadorId:t.id,deudaId:deuda.id,monto:deuda.monto,esExceso:deuda.fondo_exceso_trabajador,
+        saldoCeroAlCrear:deuda.fondo_sin_saldo_al_crear,grupos:gruposCero.length,elegible,
+        estado:deuda.estado,fondoRestante:t.fondo[divisa],balanceAntes:saldoAntes,balanceDespues:findDivisa(divisa).saldo,
+        movimientoPago:t.historial_fondo.some(m=>m.tipo==='pagar_deuda_antigua'&&String(m.id_operacion)===String(deuda.id))};
+    },D1);
+    check(fondoBase.esExceso&&fondoBase.saldoCeroAlCrear&&fondoBase.grupos===0,
+      'un trabajador con fondo habilitado y saldo cero genera una deuda individual, no un grupo');
+    check(fondoBase.elegible&&fondoBase.estado==='pagado'&&fondoBase.fondoRestante===10&&
+      fondoBase.balanceAntes===fondoBase.balanceDespues&&fondoBase.movimientoPago,
+      'una deuda nacida con fondo cero puede pagarse con una asignación posterior sin volver a descontar el balance general');
+
+    const excesoParcial=await fondoApp.p.evaluate((divisa)=>{
+      const t={id:nextId('trabajadores'),nombre:'Trabajador Fondo Parcial',telefono:'5550002',activo:1,con_fondo:true,
+        fondo:{[divisa]:5},historial_fondo:[{fecha:Date.now()-5000,tipo:'dar_fondo',divisa,importe:5,nota:'Fondo previo',id_operacion:null}]};
+      DB.trabajadores.push(t);
+      const envio={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:20,moneda:'USD',precio:1,ganancia:0,divisa_ganancia:divisa,descuenta_ahora:0,entregas:[]};
+      DB.envios.push(envio);
+      aplicarFondoAEnvioTrabajador(envio,[{id:'split-fondo-parcial',cantidad:20,divisa}]);
+      const deuda=DB.deudas.find(d=>d.origen==='envio'&&d.origen_id===envio.id);
+      t.fondo[divisa]=25;
+      t.historial_fondo.push({fecha:Date.now()+1000,tipo:'dar_fondo',divisa,importe:25,nota:'Nueva asignación',id_operacion:null});
+      return {monto:deuda.monto,marcadaCero:deuda.fondo_sin_saldo_al_crear,
+        elegible:deudaPuedeDescontarseDeFondo(deuda,t),cubierto:5};
+    },D1);
+    check(excesoParcial.monto===15&&!excesoParcial.marcadaCero&&!excesoParcial.elegible,
+      'el faltante de un envío parcialmente cubierto no puede pagarse retroactivamente con fondos nuevos');
+
+    const gruposTrabajador=await fondoApp.p.evaluate((divisa)=>{
+      const t={id:nextId('trabajadores'),nombre:'Trabajador Sin Fondo',telefono:'5550003',activo:1,con_fondo:false,fondo:{},historial_fondo:[]};
+      DB.trabajadores.push(t);
+      const a={id:nextId('deudas'),tipo:'pagar_a',persona:t.nombre,monto:7,divisa,fecha:Date.now(),creado_en:Date.now(),afecta_balance:1,estado:'pendiente',origen:null,trabajador_id:t.id};
+      const b={id:nextId('deudas'),tipo:'pagar_a',persona:t.nombre,monto:8,divisa,fecha:Date.now()+1,creado_en:Date.now()+1,afecta_balance:1,estado:'pendiente',origen:null,trabajador_id:t.id};
+      DB.deudas.push(a,b);
+      const g=obtenerGruposPagarATrabajadores().find(x=>x.trabajador_id===t.id);
+      const antes=findDivisa(divisa).saldo;
+      pagarGrupoPagarATrabajador(t.id,()=>{});
+      return {items:g?.items.length||0,total:g?.porDivisa[divisa]||0,estadoA:a.estado,estadoB:b.estado,delta:round2(findDivisa(divisa).saldo-antes)};
+    },D1);
+    check(gruposTrabajador.items===2&&gruposTrabajador.total===15&&gruposTrabajador.estadoA==='pagado'&&
+      gruposTrabajador.estadoB==='pagado'&&gruposTrabajador.delta===-15,
+      'las deudas de trabajadores sin fondo se agrupan por trabajador y se liquidan una sola vez');
+
+    const tarifaTrabajador=await fondoApp.p.evaluate((divisa)=>{
+      const t=DB.trabajadores.find(x=>x.nombre==='Trabajador Sin Fondo');
+      const m={id:nextId('mensajeros'),nombre:'Mensajero Prueba',tarifa:4,divisa_descuento:divisa};
+      DB.mensajeros.push(m);
+      const d={id:nextId('deudas'),tipo:'pagar_a',persona:t.nombre,monto:5,divisa,estado:'pendiente',trabajador_id:t.id,
+        mensajero_notificado_id:m.id,mensajero_notificado_fecha:Date.now(),origen:null};
+      return tarifaMensajeroAplicable(d,null).estado;
+    },D1);
+    check(tarifaTrabajador==='no_aplica',
+      'una deuda vinculada a un trabajador no genera tarifa de mensajero aunque exista una notificación');
+
+    await fondoApp.p.evaluate(([divisa,id])=>{
+      const t=DB.trabajadores.find(x=>x.id===id);
+      renderEnvioTrabajadorForm(document.getElementById('app-content'),t.id);
+    },[D1,fondoBase.trabajadorId]);
+    check(!(await F.visible('#ef-descuenta'))&&
+      await fondoApp.p.evaluate(()=>envioFormHtml({titulo:'Prueba cliente',entityLabel:'Cliente',entityName:'',showEntityPicker:false}).includes('id="ef-descuenta"')),
+      'el descuento inmediato se oculta en envíos de trabajadores y se conserva para envíos de clientes');
+
+    const proteccionDivisa=await fondoApp.p.evaluate((divisa)=>{
+      const t=DB.trabajadores.find(x=>x.id===__WORKER_ID__);
+    },D1);
     seccion('11. Ajustes: Buscar actualizaciones (APK simulada)');
     const apk = await nuevaApp({puente:true});
     const A = ayudantes(apk.p);

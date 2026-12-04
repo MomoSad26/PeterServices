@@ -54,6 +54,10 @@ function validarRespaldoImportable(incoming){
           }
         });
       }
+      if(nombre==='deudas'&&registro.fondo_sin_saldo_al_crear!==undefined&&
+         (typeof registro.fondo_sin_saldo_al_crear!=='boolean'||!registro.fondo_exceso_trabajador)){
+        throw new Error('La marca de saldo inicial solo puede pertenecer a un faltante de fondo de trabajador y debe ser booleana.');
+      }
       if(nombre==='divisas'){
         if(typeof registro.nombre!=='string' || !registro.nombre.trim()){
           throw new Error('Una divisa del respaldo no tiene nombre interno válido.');

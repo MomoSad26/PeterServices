@@ -110,32 +110,32 @@ function abrirMovimientoFondoTrabajador(trabajadorId,modo,onDone){
   const opciones=DB.divisas.map(d=>{
     const max=modo==='dar'?Math.max(0,Number(d.saldo)||0):fondoTrabajadorDisponible(t,d.nombre);
     if(modo==='devolver'&&max<=0)return '';
-    return \`<label class="field-label" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-      <span>\${escapeDivisa(d.nombre)} <span class="subtle">(máx. \${fmtMoney(max)})</span></span>
-      <input type="number" inputmode="decimal" step="0.01" min="0" max="\${max}" data-fondo-divisa="\${escapeHtml(d.nombre)}" style="max-width:130px;" placeholder="0.00">
-    </label>\`;
+    return `<label class="field-label" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <span>${escapeDivisa(d.nombre)} <span class="subtle">(máx. ${fmtMoney(max)})</span></span>
+      <input type="number" inputmode="decimal" step="0.01" min="0" max="${max}" data-fondo-divisa="${escapeHtml(d.nombre)}" style="max-width:130px;" placeholder="0.00">
+    </label>`;
   }).filter(Boolean).join('');
-  openModal(\`
-    <div class="modal-title">\${modo==='dar'?'Dar fondo a':'Devolver fondo de'} \${escapeHtml(t.nombre)}</div>
-    <div class="subtle" style="margin:8px 0 12px;">\${modo==='dar'?'El importe se descuenta del balance general y se añade al fondo del trabajador.':'El importe se resta del fondo y vuelve al balance general.'} Puede indicar importes en varias divisas.</div>
-    <div id="tfondo-cantidades">\${opciones||'<div class="empty-state">No hay importes disponibles.</div>'}</div>
+  openModal(`
+    <div class="modal-title">${modo==='dar'?'Dar fondo a':'Devolver fondo de'} ${escapeHtml(t.nombre)}</div>
+    <div class="subtle" style="margin:8px 0 12px;">${modo==='dar'?'El importe se descuenta del balance general y se añade al fondo del trabajador.':'El importe se resta del fondo y vuelve al balance general.'} Puede indicar importes en varias divisas.</div>
+    <div id="tfondo-cantidades">${opciones||'<div class="empty-state">No hay importes disponibles.</div>'}</div>
     <div class="modal-actions"><button class="btn btn-outline btn-block" id="tfondo-cancel">Cancelar</button>
-      <button class="btn btn-primary btn-block" id="tfondo-ok">\${modo==='dar'?'Confirmar entrega':'Confirmar devolución'}</button></div>
-  \`);
+      <button class="btn btn-primary btn-block" id="tfondo-ok">${modo==='dar'?'Confirmar entrega':'Confirmar devolución'}</button></div>
+  `);
   document.getElementById('tfondo-cancel').onclick=closeModal;
   document.getElementById('tfondo-ok').onclick=()=>{
     const valores=[...document.querySelectorAll('[data-fondo-divisa]')].map(el=>({divisa:el.dataset.fondoDivisa,importe:Number(el.value||0)})).filter(x=>x.importe!==0);
     if(!valores.length){toast('Introduzca al menos un importe.');return;}
     for(const x of valores){
       const d=findDivisa(x.divisa),max=modo==='dar'?Math.max(0,Number(d?.saldo)||0):fondoTrabajadorDisponible(t,x.divisa);
-      if(!Number.isFinite(x.importe)||x.importe<=0||round2(x.importe)>round2(max)){toast(\`El importe de \${nombreDivisaVisible(x.divisa)} supera el máximo disponible.\`);return;}
+      if(!Number.isFinite(x.importe)||x.importe<=0||round2(x.importe)>round2(max)){toast(`El importe de ${nombreDivisaVisible(x.divisa)} supera el máximo disponible.`);return;}
     }
     closeModal();
     valores.map(x=>({...x,importe:round2(x.importe)})).forEach(x=>{
       if(modo==='dar'){t.fondo[x.divisa]=round2(fondoTrabajadorDisponible(t,x.divisa)+x.importe);
-        registrarMovimientoFondoConBalance(t,'dar_fondo',x.divisa,x.importe,\`Fondo a trabajador \${t.nombre}\`);
+        registrarMovimientoFondoConBalance(t,'dar_fondo',x.divisa,x.importe,`Fondo a trabajador ${t.nombre}`);
       }else{t.fondo[x.divisa]=round2(fondoTrabajadorDisponible(t,x.divisa)-x.importe);
-        registrarMovimientoFondoConBalance(t,'devolver_fondo',x.divisa,x.importe,\`Devolución de fondo de \${t.nombre}\`);}
+        registrarMovimientoFondoConBalance(t,'devolver_fondo',x.divisa,x.importe,`Devolución de fondo de ${t.nombre}`);}
     });
     save();toast(modo==='dar'?'Fondo entregado':'Fondo devuelto');onDone&&onDone();
   };
@@ -144,14 +144,14 @@ function resumenFondoTrabajadorHtml(t){
   asegurarFondoTrabajador(t);if(!t.con_fondo)return '';
   const filas=DB.divisas.map(d=>({nombre:d.nombre,importe:fondoTrabajadorDisponible(t,d.nombre)})).filter(x=>x.importe>0);
   const movimientos=t.historial_fondo.slice().sort((a,b)=>Number(b.fecha||0)-Number(a.fecha||0)).slice(0,30);
-  return \`<div class="card" style="margin-top:12px;">
+  return `<div class="card" style="margin-top:12px;">
     <div style="font-weight:800;margin-bottom:8px;">Fondo del trabajador</div>
-    \${filas.length?filas.map(x=>\`<div class="sumrow"><span class="k">\${escapeDivisa(x.nombre)}</span><span class="v">\${fmtMoney(x.importe)}</span></div>\`).join(''):'<div class="subtle">Sin fondos disponibles.</div>'}
-    \${t.activo!==0?\`<div class="modal-actions"><button class="btn btn-primary btn-block" id="td-dar-fondo">Dar más fondo</button></div>\`:''}
-    \${filas.length?'<div class="modal-actions"><button class="btn btn-outline btn-block" id="td-devolver-fondo">Devolver fondo</button></div>':''}
+    ${filas.length?filas.map(x=>`<div class="sumrow"><span class="k">${escapeDivisa(x.nombre)}</span><span class="v">${fmtMoney(x.importe)}</span></div>`).join(''):'<div class="subtle">Sin fondos disponibles.</div>'}
+    ${t.activo!==0?`<div class="modal-actions"><button class="btn btn-primary btn-block" id="td-dar-fondo">Dar más fondo</button></div>`:''}
+    ${filas.length?'<div class="modal-actions"><button class="btn btn-outline btn-block" id="td-devolver-fondo">Devolver fondo</button></div>':''}
     <div class="divider"></div><div style="font-weight:800;margin-bottom:8px;">Historial de fondo</div>
-    \${movimientos.length?movimientos.map(m=>\`<div class="sumrow"><span class="k">\${fmtDate(m.fecha)} · \${escapeHtml(m.tipo.replace(/_/g,' '))}<span class="subtle">\${m.nota?' · '+escapeHtml(m.nota):''}</span></span><span class="v">\${fmtMoney(m.importe)} \${escapeDivisa(m.divisa)}</span></div>\`).join(''):'<div class="subtle">Aún no hay movimientos.</div>'}
-  </div>\`;
+    ${movimientos.length?movimientos.map(m=>`<div class="sumrow"><span class="k">${fmtDate(m.fecha)} · ${escapeHtml(m.tipo.replace(/_/g,' '))}<span class="subtle">${m.nota?' · '+escapeHtml(m.nota):''}</span></span><span class="v">${fmtMoney(m.importe)} ${escapeDivisa(m.divisa)}</span></div>`).join(''):'<div class="subtle">Aún no hay movimientos.</div>'}
+  </div>`;
 }
 
 function renderTrabajadoresList(content){

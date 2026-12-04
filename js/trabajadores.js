@@ -61,7 +61,7 @@ function trabajadorFondoEsAnteriorALaDeuda(t,d){
 }
 function deudaPuedeDescontarseDeFondo(d,t){
   return !!(d&&d.tipo==='pagar_a'&&d.estado==='pendiente'&&t&&t.con_fondo&&
-    !d.fondo_exceso_trabajador&&fondoTrabajadorDisponible(t,d.divisa)>0&&trabajadorFondoEsAnteriorALaDeuda(t,d));
+    !(d.fondo_exceso_trabajador&&!d.fondo_sin_saldo_al_crear)&&fondoTrabajadorDisponible(t,d.divisa)>0&&trabajadorFondoEsAnteriorALaDeuda(t,d));
 }
 function aplicarFondoAEnvioTrabajador(envio,entregas){
   const t=DB.trabajadores.find(x=>String(x.id)===String(envio?.trabajador_id));

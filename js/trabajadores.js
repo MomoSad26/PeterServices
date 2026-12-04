@@ -264,8 +264,12 @@ function openTrabajadorFormModal(id, onSaved){
     }
     fondoAcciones.style.display=fondoCheck.checked?'':'none';
   };
+  let abrirDarFondoTrasGuardar=false;
   const botonDarFondoForm=document.getElementById('tf-dar-fondo-form');
-  if(botonDarFondoForm)botonDarFondoForm.onclick=()=>toast('Guarde el trabajador; después podrá asignar el fondo desde su ficha.');
+  if(botonDarFondoForm)botonDarFondoForm.onclick=()=>{
+    abrirDarFondoTrasGuardar=true;
+    document.getElementById('tf-save').click();
+  };
   document.getElementById('tf-cancel').onclick = closeModal;
   document.getElementById('tf-save').onclick = ()=>{
     const nombre = document.getElementById('tf-nombre').value.trim();
@@ -291,7 +295,7 @@ function openTrabajadorFormModal(id, onSaved){
     asegurarFondoTrabajador(trabajador);save();closeModal();
     toast(editing?'Trabajador actualizado':'Trabajador agregado');
     onSaved&&onSaved(trabajador);
-    if(conFondo&&!tieneFondosPendientes(trabajador))setTimeout(()=>abrirMovimientoFondoTrabajador(trabajador.id,'dar',()=>{}),250);
+    if(conFondo&&(abrirDarFondoTrasGuardar||!tieneFondosPendientes(trabajador)))setTimeout(()=>abrirMovimientoFondoTrabajador(trabajador.id,'dar',()=>{}),250);
   };
 }
 

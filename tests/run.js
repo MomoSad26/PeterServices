@@ -1397,6 +1397,32 @@ function pruebasEstaticas(){
       edicionTrabajador.vinculadas&&edicionTrabajador.trabajadorActualizado&&edicionTrabajador.grupo===2,
       'editar envíos de trabajadores no permite descuento inmediato y vincula nuevos splits al trabajador y su grupo');
 
+    const cambioTrabajadorDeuda=await fondoApp.p.evaluate((divisa)=>{
+      const anterior={id:nextId('trabajadores'),nombre:'Trabajador Deuda Anterior',activo:1,con_fondo:true,fondo:{},historial_fondo:[]};
+      const nuevo={id:nextId('trabajadores'),nombre:'Trabajador Deuda Nuevo',activo:1,con_fondo:true,fondo:{[divisa]:10},historial_fondo:[]};
+      DB.trabajadores.push(anterior,nuevo);
+      const e={id:nextId('envios'),tipo:'trabajador',trabajador_id:anterior.id,fecha_hora:Date.now(),cantidad_enviada:5,moneda:'USD',
+        precio:1,ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',cotizado_a:null,nota:'',
+        cantidad_entrega_global:5,divisa_entrega_global:divisa,cantidad_pagada:5,divisa_entrega:divisa,
+        descuenta_ahora:0,entregas:[{id:'split-cambio-trabajador',cantidad:5,divisa}],ganancias_adicionales:[]};
+      const d={id:nextId('deudas'),tipo:'pagar_a',persona:anterior.nombre,monto:5,divisa,fecha:e.fecha_hora,creado_en:Date.now(),
+        estado:'pendiente',afecta_balance:1,origen:'envio',origen_id:e.id,origen_detalle_id:'split-cambio-trabajador',
+        trabajador_id:anterior.id,fondo_exceso_trabajador:true,fondo_sin_saldo_al_crear:true,
+        fondo_sin_saldo_divisa:divisa,fondo_cubierto_al_crear:0,fondo_sin_saldo_trabajador_id:anterior.id};
+      DB.envios.push(e);DB.deudas.push(d);
+      const nuevoEnvio={entity:nuevo,entityTipo:'trabajador',cantidad_enviada:5,moneda:'USD',precio:1,cotizado_a:null,
+        ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',fecha_hora:e.fecha_hora,nota:'',
+        cantidad_entrega_global:5,divisa_entrega_global:divisa,
+        entregas:[{id:'split-cambio-trabajador',cantidad:5,divisa}],ganancias_adicionales:[],descuenta_ahora:0};
+      guardarEdicionEnvio(e,nuevoEnvio);
+      return {trabajadorActual:d.trabajador_id===nuevo.id,marcaRevocada:d.fondo_sin_saldo_al_crear===false,
+        referenciaActualizada:d.fondo_sin_saldo_trabajador_id===nuevo.id,
+        elegible:deudaPuedeDescontarseDeFondo(d,nuevo)};
+    },D1);
+    check(cambioTrabajadorDeuda.trabajadorActual&&cambioTrabajadorDeuda.marcaRevocada&&
+      cambioTrabajadorDeuda.referenciaActualizada&&!cambioTrabajadorDeuda.elegible,
+      'cambiar el trabajador de un envío remapea la deuda y revoca la elegibilidad del fondo anterior');
+
     const fondoEnEdicion=await fondoApp.p.evaluate((divisa)=>{
       const t={id:nextId('trabajadores'),nombre:'Trabajador Edicion Fondo',telefono:'5550006',activo:1,con_fondo:true,
         fondo:{[divisa]:6},historial_fondo:[{fecha:Date.now()-5000,tipo:'dar_fondo',divisa,importe:6,nota:'Fondo inicial',id_operacion:null}]};

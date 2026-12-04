@@ -5,7 +5,7 @@
 - Los trabajadores con fondo habilitado permanecen con deudas individuales incluso con saldo cero; los trabajadores sin fondo pueden agrupar sus deudas pendientes. Las deudas nacidas con fondo cero pueden pagarse desde una asignación posterior; los faltantes de envíos parcialmente cubiertos no se habilitan retroactivamente.
 - Se bloquea la tarifa y el recargo de mensajero para deudas vinculadas a trabajadores. La eliminación de divisas comprueba también los fondos asignados. Al desactivar un trabajador, los fondos pendientes se convierten en «Me deben».
 - Se añadieron validaciones y remapeo de fondos en respaldos; una fusión con snapshots de fondo divergentes se cancela para proteger el dinero y el historial. La edición de envíos de trabajadores también oculta el descuento inmediato, conserva el comportamiento de registros históricos y vincula los nuevos splits al trabajador/fondo. Se añadieron pruebas de regresión en la sección 10b.
-- Se corrigió un error detectado en la revisión: los faltantes creados con fondo en cero quedaban excluidos de la comprobación temporal y nunca ofrecían pago desde una asignación posterior.
+- Se corrigió un error detectado en la revisión: los faltantes creados con fondo en cero quedaban excluidos de la comprobación temporal y nunca ofrecían pago desde una asignación posterior. También se separó el efecto contable: fondo cero conserva la regla normal sin fondo; cobertura parcial descuenta del balance el resto pendiente.
 - Caché PWA: `remesas-v54`. Se revisó sintaxis de los scripts modificados; Playwright queda pendiente de ejecución en un entorno con acceso a npm/GitHub. No se compiló APK.
 
 ## 2026-12-02 — Revisión de las actualizaciones del 29–30/11

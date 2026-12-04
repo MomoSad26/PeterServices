@@ -90,7 +90,7 @@ function openInOutDetalle(id, onChange, opts={}){
       <div class="sumrow"><span class="k">Fecha y hora</span><span class="v">${fmtDate(io.fecha_hora)}</span></div>
       <div class="sumrow"><span class="k">Nota</span><span class="v">${escapeHtml(io.nota || 'Sin nota')}</span></div>
     </div>
-    ${io.es_movimiento_fondo_trabajador?'<div class="hint">Movimiento del fondo de un trabajador. Se conserva vinculado al historial del fondo y no puede editarse ni eliminarse desde In/Out.</div>':`
+    ${io.es_movimiento_fondo_trabajador?'<div class="hint">Movimiento del fondo de un trabajador. Se conserva vinculado al historial del fondo y no puede editarse ni eliminarse desde In/Out.</div><div class="modal-actions"><button class="btn btn-outline btn-block" id="iod-close">Cerrar</button></div>':`
     <div class="modal-actions">
       <button class="btn btn-outline btn-block" id="iod-close">Cerrar</button>
       <button class="btn btn-danger btn-block" id="iod-del">Eliminar</button>

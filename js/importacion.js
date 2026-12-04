@@ -54,15 +54,14 @@ function validarRespaldoImportable(incoming){
           }
         });
       }
-      if(nombre==='deudas'&&registro.fondo_sin_saldo_al_crear!==undefined&&
-         (typeof registro.fondo_sin_saldo_al_crear!=='boolean'||!registro.fondo_exceso_trabajador||
-          typeof registro.fondo_sin_saldo_divisa!=='string'||!registro.fondo_sin_saldo_divisa.trim()||
-          !(incoming.divisas||[]).some(d=>String(d?.nombre||'')===registro.fondo_sin_saldo_divisa))){
-        throw new Error('La marca de saldo inicial solo puede pertenecer a un faltante de fondo de trabajador y debe incluir una divisa válida.');
-      }
-      if(nombre==='deudas'&&registro.fondo_cubierto_al_crear!==undefined&&
-         (!registro.fondo_exceso_trabajador||!Number.isFinite(Number(registro.fondo_cubierto_al_crear))||Number(registro.fondo_cubierto_al_crear)<0)){
-        throw new Error('El importe cubierto por el fondo en una deuda no es válido.');
+      if(nombre==='deudas'&&(registro.fondo_sin_saldo_al_crear!==undefined||registro.fondo_cubierto_al_crear!==undefined)){
+        const divisasFondo=new Set((incoming.divisas||[]).map(d=>String(d?.nombre||'')));
+        if(!registro.fondo_exceso_trabajador||typeof registro.fondo_sin_saldo_al_crear!=='boolean'||
+           typeof registro.fondo_sin_saldo_divisa!=='string'||!registro.fondo_sin_saldo_divisa.trim()||
+           !divisasFondo.has(registro.fondo_sin_saldo_divisa)||
+           !Number.isFinite(Number(registro.fondo_cubierto_al_crear))||Number(registro.fondo_cubierto_al_crear)<0){
+          throw new Error('Los datos de cobertura y saldo inicial de un faltante de fondo no son válidos.');
+        }
       }
       if(nombre==='divisas'){
         if(typeof registro.nombre!=='string' || !registro.nombre.trim()){

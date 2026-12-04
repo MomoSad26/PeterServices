@@ -1392,6 +1392,26 @@ function pruebasEstaticas(){
       edicionTrabajador.vinculadas&&edicionTrabajador.trabajadorActualizado&&edicionTrabajador.grupo===2,
       'editar envíos de trabajadores no permite descuento inmediato y vincula nuevos splits al trabajador y su grupo');
 
+    const fondoEnEdicion=await fondoApp.p.evaluate((divisa)=>{
+      const t={id:nextId('trabajadores'),nombre:'Trabajador Edicion Fondo',telefono:'5550006',activo:1,con_fondo:true,
+        fondo:{[divisa]:6},historial_fondo:[{fecha:Date.now()-5000,tipo:'dar_fondo',divisa,importe:6,nota:'Fondo inicial',id_operacion:null}]};
+      DB.trabajadores.push(t);
+      const e={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:6,moneda:'USD',
+        precio:1,ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',cotizado_a:null,nota:'',
+        cantidad_entrega_global:6,divisa_entrega_global:divisa,cantidad_pagada:0,divisa_entrega:divisa,
+        descuenta_ahora:0,entregas:[],ganancias_adicionales:[]};
+      DB.envios.push(e);
+      const nuevo={entity:t,entityTipo:'trabajador',cantidad_enviada:6,moneda:'USD',precio:1,cotizado_a:null,
+        ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',fecha_hora:e.fecha_hora,nota:'',
+        cantidad_entrega_global:6,divisa_entrega_global:divisa,
+        entregas:[{id:'split-edicion-fondo',cantidad:6,divisa}],ganancias_adicionales:[],descuenta_ahora:0};
+      guardarEdicionEnvio(e,nuevo);
+      return {saldo:t.fondo[divisa],consumo:t.historial_fondo.some(m=>m.tipo==='descontar_envio'&&String(m.id_operacion)===String(e.id)),
+        deudas:DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id).length};
+    },D1);
+    check(fondoEnEdicion.saldo===0&&fondoEnEdicion.consumo&&fondoEnEdicion.deudas===0,
+      'al añadir un split nuevo durante la edición, el fondo disponible se aplica una sola vez');
+
     await fondoApp.p.evaluate(([divisa,id])=>{
       const t=DB.trabajadores.find(x=>x.id===id);t.fondo[divisa]=10;
       openEliminarDivisaModal(()=>{});

@@ -1302,6 +1302,14 @@ function pruebasEstaticas(){
         estado:deuda.estado,fondoRestante:t.fondo[divisa],balanceAntes:saldoAntes,balanceDespues:findDivisa(divisa).saldo,
         movimientoPago:t.historial_fondo.some(m=>m.tipo==='pagar_deuda_antigua'&&String(m.id_operacion)===String(deuda.id))};
     },D1);
+    const defaultsFondo=await fondoApp.p.evaluate(()=>{
+      const t={id:nextId('trabajadores'),nombre:'Trabajador Antiguo'};
+      asegurarFondoTrabajador(t);
+      return {conFondo:t.con_fondo,saldo:Object.keys(t.fondo).length,historial:Array.isArray(t.historial_fondo)};
+    });
+    check(defaultsFondo.conFondo===false&&defaultsFondo.saldo===0&&defaultsFondo.historial,
+      'los trabajadores históricos sin campos nuevos conservan compatibilidad y se interpretan sin fondo');
+
     check(fondoBase.esExceso&&fondoBase.saldoCeroAlCrear&&fondoBase.grupos===0,
       'un trabajador con fondo habilitado y saldo cero genera una deuda individual, no un grupo');
     check(fondoBase.elegible&&fondoBase.estado==='pagado'&&fondoBase.fondoRestante===10&&
@@ -1359,7 +1367,7 @@ function pruebasEstaticas(){
       'el descuento inmediato se oculta en envíos de trabajadores y se conserva para envíos de clientes');
 
     await fondoApp.p.evaluate(([divisa,id])=>{
-      const t=DB.trabajadores.find(x=>x.id===id);t.fondo[divisa]=1;
+      const t=DB.trabajadores.find(x=>x.id===id);t.fondo[divisa]=10;
       openEliminarDivisaModal(()=>{});
     },[D1,fondoBase.trabajadorId]);
     await F.clic('#ed-list .list-item[data-nombre="'+D1+'"]',250);

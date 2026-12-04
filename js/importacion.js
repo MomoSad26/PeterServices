@@ -38,6 +38,11 @@ function validarRespaldoImportable(incoming){
         if(ids.has(clave)) throw new Error('Hay identificadores duplicados en "'+nombre+'".');
         ids.add(clave);
       }
+      if(nombre==='trabajadores'){
+        if(registro.con_fondo!==undefined&&typeof registro.con_fondo!=='boolean')throw new Error('El indicador de fondo de un trabajador no es válido.');
+        if(registro.fondo!==undefined&&(!esObjeto(registro.fondo)||Object.values(registro.fondo).some(v=>!Number.isFinite(Number(v))||Number(v)<0)))throw new Error('El fondo de un trabajador contiene importes inválidos.');
+        if(registro.historial_fondo!==undefined&&!Array.isArray(registro.historial_fondo))throw new Error('El historial de fondo de un trabajador no es válido.');
+      }
       if(nombre==='divisas'){
         if(typeof registro.nombre!=='string' || !registro.nombre.trim()){
           throw new Error('Una divisa del respaldo no tiene nombre interno válido.');
@@ -155,6 +160,11 @@ function mergeImport(incoming){
       const r=JSON.parse(JSON.stringify(original));
       if(t==='divisas'){
         r.nombre_visible=(typeof r.nombre_visible==='string' && r.nombre_visible.trim())?r.nombre_visible.trim():r.nombre;
+      }
+      if(t==='trabajadores'){
+        if(typeof r.con_fondo!=='boolean')r.con_fondo=false;
+        if(!r.fondo||typeof r.fondo!=='object'||Array.isArray(r.fondo))r.fondo={};
+        if(!Array.isArray(r.historial_fondo))r.historial_fondo=[];
       }
       if(t==='envios'){
         if(mapas.clientes.has(r.cliente_id))r.cliente_id=mapas.clientes.get(r.cliente_id);

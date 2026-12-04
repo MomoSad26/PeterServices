@@ -295,7 +295,7 @@ function openTrabajadorFormModal(id, onSaved){
     asegurarFondoTrabajador(trabajador);save();closeModal();
     toast(editing?'Trabajador actualizado':'Trabajador agregado');
     onSaved&&onSaved(trabajador);
-    if(conFondo&&(abrirDarFondoTrasGuardar||!tieneFondosPendientes(trabajador)))setTimeout(()=>abrirMovimientoFondoTrabajador(trabajador.id,'dar',()=>{}),250);
+    if(conFondo&&abrirDarFondoTrasGuardar)setTimeout(()=>abrirMovimientoFondoTrabajador(trabajador.id,'dar',()=>{}),250);
   };
 }
 
@@ -363,7 +363,7 @@ function renderEnvioTrabajadorForm(content, trabajadorId){
   const t = DB.trabajadores.find(x=>x.id===trabajadorId);
   if(!t){ content.innerHTML = emptyState('❓','Trabajador no encontrado'); return; }
   const prefill = tomarDuplicadoEnvio('trabajador');
-  content.innerHTML = envioFormHtml({titulo:'Envío de trabajador', entityLabel:'Trabajador', entityName:t.nombre, showEntityPicker:false, prefill});
+  content.innerHTML = envioFormHtml({titulo:'Envío de trabajador', entityLabel:'Trabajador', entityName:t.nombre, showEntityPicker:false, workerMode:true, prefill});
   wireEnvioForm(content, {
     tipo:'trabajador',
     getEntity: ()=>t,

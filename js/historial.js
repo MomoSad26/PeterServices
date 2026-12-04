@@ -241,8 +241,9 @@ function renderEnvioDetalle(content, id){
    la misma, pagarla no toca el balance). Se evalúa con los datos del envío
    que se pasen, para poder usarla antes y después de editarlo. */
 function deudaEnvioPagadaRestoBalance(deuda,envio){
-  return !!deuda&&deuda.estado==='pagado'&&!deuda.pagada_desde_fondo_trabajador&&
-    (!!deuda.fondo_exceso_trabajador || (!!envio&&deudaEnvioDescuentaBalance(deuda,envio)));
+  if(!deuda||deuda.estado!=='pagado'||deuda.pagada_desde_fondo_trabajador)return false;
+  if(deuda.origen==='fondo_trabajador_exceso')return true;
+  return !!envio&&deudaEnvioDescuentaBalance(deuda,envio);
 }
 
 function duplicarEnvio(id){

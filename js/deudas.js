@@ -752,7 +752,8 @@ function procesarPagoDesdeFondoTrabajador(d,t,onChange){
     DB.deudas.push({id:nextId('deudas'),tipo:'pagar_a',persona:'Faltante de '+d.persona,monto:faltante,divisa:d.divisa,
       fecha:Date.now(),creado_en:Date.now(),afecta_balance:1,estado:'pendiente',fecha_cierre:null,
       nota:'Faltante de deuda anterior cubierta parcialmente con fondo ('+d.id+')',
-      origen:'fondo_trabajador_exceso',origen_id:d.id,trabajador_id:t.id,fondo_exceso_trabajador:true});
+      origen:'fondo_trabajador_exceso',origen_id:d.id,trabajador_id:t.id,fondo_exceso_trabajador:true,
+      fondo_sin_saldo_al_crear:false,fondo_sin_saldo_divisa:d.divisa});
   }
   save();closeModal();toast(faltante>0?'Deuda pagada con fondo; el faltante quedó en Pagar a':'Deuda pagada con fondo');
   onChange&&onChange();

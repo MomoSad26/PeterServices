@@ -60,6 +60,10 @@ function validarRespaldoImportable(incoming){
           !(incoming.divisas||[]).some(d=>String(d?.nombre||'')===registro.fondo_sin_saldo_divisa))){
         throw new Error('La marca de saldo inicial solo puede pertenecer a un faltante de fondo de trabajador y debe incluir una divisa válida.');
       }
+      if(nombre==='deudas'&&registro.fondo_cubierto_al_crear!==undefined&&
+         (!registro.fondo_exceso_trabajador||!Number.isFinite(Number(registro.fondo_cubierto_al_crear))||Number(registro.fondo_cubierto_al_crear)<0)){
+        throw new Error('El importe cubierto por el fondo en una deuda no es válido.');
+      }
       if(nombre==='divisas'){
         if(typeof registro.nombre!=='string' || !registro.nombre.trim()){
           throw new Error('Una divisa del respaldo no tiene nombre interno válido.');

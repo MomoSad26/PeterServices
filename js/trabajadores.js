@@ -37,7 +37,7 @@ function trabajadorFondoEsAnteriorALaDeuda(t,d){
   if(!t||!d)return false;
   // Los faltantes nuevos guardan la condición exacta al crearse; no se
   // reconstruye por timestamp porque Date.now() puede coincidir en milisegundos.
-  if(d.fondo_exceso_trabajador)return d.fondo_sin_saldo_al_crear===true&&d.fondo_sin_saldo_divisa===d.divisa;
+  if(d.fondo_exceso_trabajador)return d.fondo_sin_saldo_al_crear===true&&d.fondo_sin_saldo_divisa===d.divisa&&String(d.fondo_sin_saldo_trabajador_id)===String(d.trabajador_id);
   asegurarFondoTrabajador(t);
   const fechaDeuda=Number(d.creado_en||d.fecha||0);
   if(!fechaDeuda)return false;
@@ -64,7 +64,7 @@ function trabajadorFondoEsAnteriorALaDeuda(t,d){
 }
 function deudaPuedeDescontarseDeFondo(d,t){
   return !!(d&&d.tipo==='pagar_a'&&d.estado==='pendiente'&&t&&t.con_fondo&&
-    !(d.fondo_exceso_trabajador&&(d.fondo_sin_saldo_al_crear!==true||d.fondo_sin_saldo_divisa!==d.divisa))&&fondoTrabajadorDisponible(t,d.divisa)>0&&trabajadorFondoEsAnteriorALaDeuda(t,d));
+    !(d.fondo_exceso_trabajador&&(d.fondo_sin_saldo_al_crear!==true||d.fondo_sin_saldo_divisa!==d.divisa||String(d.fondo_sin_saldo_trabajador_id)!==String(d.trabajador_id)))&&fondoTrabajadorDisponible(t,d.divisa)>0&&trabajadorFondoEsAnteriorALaDeuda(t,d));
 }
 function aplicarFondoAEnvioTrabajador(envio,entregas){
   const t=DB.trabajadores.find(x=>String(x.id)===String(envio?.trabajador_id));
@@ -81,7 +81,7 @@ function aplicarFondoAEnvioTrabajador(envio,entregas){
       const d=crearDeudaAutomatica({tipo:'pagar_a',persona:personaDeudaEnvio(envio,split),monto:faltante,divisa:split.divisa,
         fecha:envio.fecha_hora,nota:(envio.nota||'Registrado desde envío')+' · Exceso de fondo',origen:'envio',origen_id:envio.id,
         origen_detalle_id:Array.isArray(envio.entregas)&&envio.entregas.length?split.id:null,trabajador_id:t.id});
-      d.trabajador_id=t.id;d.afecta_balance=1;d.fondo_exceso_trabajador=true;d.fondo_sin_saldo_al_crear=cubierto===0;d.fondo_sin_saldo_divisa=split.divisa;d.fondo_cubierto_al_crear=cubierto;
+      d.trabajador_id=t.id;d.afecta_balance=1;d.fondo_exceso_trabajador=true;d.fondo_sin_saldo_al_crear=cubierto===0;d.fondo_sin_saldo_divisa=split.divisa;d.fondo_cubierto_al_crear=cubierto;d.fondo_sin_saldo_trabajador_id=t.id;
     }
   });return true;
 }

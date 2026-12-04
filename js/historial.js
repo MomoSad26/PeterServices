@@ -272,7 +272,7 @@ function openEnvioEditModal(id,onSaved){
   if(envioEsDeTrabajador(e)&&typeof revertirHistorialFondoTrabajador==='function'){
     const t=DB.trabajadores.find(x=>String(x.id)===String(e.trabajador_id));
     const ids=new Set(DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id).map(d=>String(d.id)));
-    const tieneConsumos=t&&t.historial_fondo.some(m=>['descontar_envio','cubrir_exceso'].includes(m.tipo)&&
+    const tieneConsumos=t&&t.historial_fondo.some(m=>['descontar_envio','cubrir_exceso','pagar_deuda_antigua'].includes(m.tipo)&&
       (String(m.id_operacion)===String(e.id)||ids.has(String(m.id_operacion))));
     if(tieneConsumos){
       alertDialog('Edición protegida','Este envío ya utilizó dinero del fondo del trabajador. Para conservar los saldos exactos, elimine el envío (la reversión se hará automáticamente) y regístrelo de nuevo con los datos correctos.');

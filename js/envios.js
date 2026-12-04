@@ -84,12 +84,12 @@ function envioFormHtml(opts){
     <label class="field-label">GANANCIAS ADICIONALES</label>
     ${gananciasAdicionalesEnvioHtml('ef', p ? obtenerGananciasAdicionalesEnvio(p) : [])}
 
-    <label class="field-label">Descontar divisa pagada del balance general al pagar</label>
+    ${opts.workerMode?'':`<label class="field-label">Descontar divisa pagada del balance general al pagar</label>
     <div class="pill-row" id="ef-descuenta">
       <div class="pill ${descuenta?'':'active'}" data-v="0">No</div>
       <div class="pill ${descuenta?'active':''}" data-v="1">Sí</div>
     </div>
-    <div class="hint">Si está en "No", cada split o la entrega global (cuando no hay destinatarios) crea su deuda en Deudas → Pagar a. Si está en "Sí", el descuento se aplica al registrar el envío.</div>
+    <div class="hint">Si está en "No", cada split o la entrega global (cuando no hay destinatarios) crea su deuda en Deudas → Pagar a. Si está en "Sí", el descuento se aplica al registrar el envío.</div>`}
 
     <label class="field-label">Nota</label>
     <textarea id="ef-nota" maxlength="500" placeholder="Opcional">${p ? escapeHtml(p.nota||'') : ''}</textarea>
@@ -492,9 +492,9 @@ function wireEnvioForm(content, {tipo, getEntity, setEntity, entityRequired, onS
       cotizado_a, ganancia, divisa_entrega:entregas[0]?.divisa||divisa_entrega_global, divisa_ganancia,
       forma_ganancia: formaGanancia, nota,
       fecha_hora: new Date(fechaVal).getTime(),
-      // Con fondo, la entrega se cubre con el saldo asignado; no se descuenta
-      // de nuevo del balance al guardar el envío.
-      descuenta_ahora: tipo==='trabajador'&&entity?.con_fondo?0:descuentaAhora,
+      // Los envíos de trabajadores siempre pasan por Fondo / Pagar a.
+      // El descuento inmediato se mantiene únicamente para envíos a clientes.
+      descuenta_ahora: tipo==='trabajador'?0:descuentaAhora,
       entregas: entregas.map(x=>({...x,id:x.id||nuevoIdEntregaEnvio()})),
       ganancias_adicionales,
       destinatario_id: entregas[0]?.destinatario_id??null,

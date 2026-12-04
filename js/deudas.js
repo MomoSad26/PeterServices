@@ -218,7 +218,7 @@ function pagarGrupoPagarATrabajador(trabajadorId,onChange){
   };
   const avisadas=g.items.filter(deudaGrupoTieneMensajeroNotificado);
   if(avisadas.length){
-    const detalle=avisadas.map(d=>'• '+fmtDateShort(d.fecha)+' · '+fmtMoney(d.monto)+' '+escapeDivisa(d.divisa)).join('\n');
+    const detalle=avisadas.map(d=>'• '+fmtDateShort(d.fecha)+' · '+fmtMoney(d.monto)+' '+escapeDivisa(d.divisa)).join('<br>');
     confirmDialog('Se pagará el grupo de '+escapeHtml(g.trabajador.nombre)+'. Hay '+avisadas.length+
       ' entrega(s) con mensajero notificado:\n'+detalle+'\nNo se aplican tarifas a trabajadores. ¿Continuar?',ejecutar,
       {okLabel:'Pagar grupo',cancelLabel:'Cancelar',danger:false});

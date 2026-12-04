@@ -1415,8 +1415,8 @@ function pruebasEstaticas(){
     await fondoApp.p.evaluate(([divisa,id])=>{
       const t=DB.trabajadores.find(x=>x.id===id);t.fondo[divisa]=10;
       openEliminarDivisaModal(()=>{});
-    },[D1,fondoBase.trabajadorId]);
-    await F.clic('#ed-list .list-item[data-nombre="'+D1+'"]',250);
+    },[D2,fondoBase.trabajadorId]);
+    await F.clic('#ed-list .list-item[data-nombre="'+D2+'"]',250);
     check((await F.texto('#modal-root')).includes('fondos')&&(await F.texto('#modal-root')).includes('asignados'),
       'no permite eliminar una divisa con saldo asignado al fondo de un trabajador');
     await F.clic('#ad-ok',200);

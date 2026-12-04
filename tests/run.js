@@ -1296,9 +1296,9 @@ function pruebasEstaticas(){
       t.fondo[divisa]=30;
       t.historial_fondo.push({fecha:Number(deuda.creado_en||deuda.fecha)+1000,tipo:'dar_fondo',divisa,importe:30,nota:'Fondo posterior de prueba',id_operacion:null});
       const elegible=deudaPuedeDescontarseDeFondo(deuda,t);
-      t.fondo[otraDivisa]=5;deuda.divisa=otraDivisa;
+      t.fondo[otraDivisa]=5;deuda.divisa=otraDivisa;deuda.fondo_sin_saldo_al_crear=false;deuda.fondo_sin_saldo_divisa=otraDivisa;
       const elegibleDivisaCambiada=deudaPuedeDescontarseDeFondo(deuda,t);
-      deuda.divisa=divisa;delete t.fondo[otraDivisa];
+      deuda.divisa=divisa;deuda.fondo_sin_saldo_al_crear=true;deuda.fondo_sin_saldo_divisa=divisa;delete t.fondo[otraDivisa];
       if(elegible)procesarPagoDesdeFondoTrabajador(deuda,t,()=>{});
       return {trabajadorId:t.id,deudaId:deuda.id,monto:deuda.monto,esExceso:deuda.fondo_exceso_trabajador,
         saldoCeroAlCrear:deuda.fondo_sin_saldo_al_crear,grupos:gruposCero.length,elegible,

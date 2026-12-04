@@ -12,6 +12,7 @@ const paginacion = {
   in_out:           {actual:1},
   transferencias:   {actual:1},
   deudas_historial: {actual:1},
+  deudas_pagar:    {actual:1},
 };
 
 // Orden determinista: por fecha descendente y, a igual fecha, por id

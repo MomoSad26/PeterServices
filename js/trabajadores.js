@@ -35,8 +35,9 @@ function registrarMovimientoFondoConBalance(t,tipoFondo,divisa,importe,nota){
 }
 function trabajadorFondoEsAnteriorALaDeuda(t,d){
   if(!t||!d)return false;
-  // Un faltante de envío solo puede ofrecerse si se creó con el fondo en cero.
-  if(d.fondo_exceso_trabajador&&!d.fondo_sin_saldo_al_crear)return false;
+  // Los faltantes nuevos guardan la condición exacta al crearse; no se
+  // reconstruye por timestamp porque Date.now() puede coincidir en milisegundos.
+  if(d.fondo_exceso_trabajador)return d.fondo_sin_saldo_al_crear===true;
   asegurarFondoTrabajador(t);
   const fechaDeuda=Number(d.creado_en||d.fecha||0);
   if(!fechaDeuda)return false;

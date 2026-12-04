@@ -492,7 +492,9 @@ function wireEnvioForm(content, {tipo, getEntity, setEntity, entityRequired, onS
       cotizado_a, ganancia, divisa_entrega:entregas[0]?.divisa||divisa_entrega_global, divisa_ganancia,
       forma_ganancia: formaGanancia, nota,
       fecha_hora: new Date(fechaVal).getTime(),
-      descuenta_ahora: descuentaAhora,
+      // Con fondo, la entrega se cubre con el saldo asignado; no se descuenta
+      // de nuevo del balance al guardar el envío.
+      descuenta_ahora: tipo==='trabajador'&&entity?.con_fondo?0:descuentaAhora,
       entregas: entregas.map(x=>({...x,id:x.id||nuevoIdEntregaEnvio()})),
       ganancias_adicionales,
       destinatario_id: entregas[0]?.destinatario_id??null,
@@ -527,7 +529,7 @@ function showEnvioSummary(envio, entity, onSaved, cantidadEntregaReferencia){
       <div class="sumrow"><span class="k">Monto</span><span class="v">${fmtMoney(envio.ganancia)} ${escapeDivisa(envio.divisa_ganancia)}</span></div>
       <div class="sumrow"><span class="k">Forma</span><span class="v">${escapeHtml(envio.forma_ganancia)}</span></div>
       ${extras.length?`<div style="font-weight:800;margin:10px 0 4px;">Ganancias adicionales</div>${extras.map((g,i)=>`<div class="sumrow"><span class="k">${i+1}. ${escapeHtml(g.forma)}</span><span class="v">${fmtMoney(g.cantidad)} ${escapeDivisa(g.divisa)}</span></div>`).join('')}`:''}
-      <div class="sumrow"><span class="k">Descontar al pagar</span><span class="v">${envio.descuenta_ahora?'Sí':'No — '+entregas.length+' deudas pendientes'}</span></div>
+      <div class="sumrow"><span class="k">Liquidación</span><span class="v">${envio.trabajador_id!=null&&DB.trabajadores.find(t=>t.id===envio.trabajador_id)?.con_fondo?'Fondo del trabajador; el faltante pasa a Pagar a':(envio.descuenta_ahora?'Descuento inmediato':'No — '+entregas.length+' deudas pendientes')}</span></div>
       <div class="sumrow"><span class="k">Nota</span><span class="v">${escapeHtml(envio.nota||'Sin nota')}</span></div>
     </div>
     <div class="modal-actions"><button class="btn btn-outline btn-block" id="es-volver">Volver a editar</button><button class="btn btn-primary btn-block" id="es-confirmar">Confirmar y guardar</button></div>
@@ -536,11 +538,18 @@ function showEnvioSummary(envio, entity, onSaved, cantidadEntregaReferencia){
   document.getElementById('es-confirmar').onclick=()=>{
     envio.id=nextId('envios');DB.envios.push(envio);
     const entregasEfectivas=obtenerEntregasEnvio(envio);
-    if(!envio.descuenta_ahora) entregasEfectivas.forEach(split=>{
-      crearDeudaAutomatica({tipo:'pagar_a',persona:personaDeudaEnvio(envio,split),
-        monto:split.cantidad,divisa:split.divisa,fecha:envio.fecha_hora,nota:envio.nota||'Registrado desde envío',
-        origen:'envio',origen_id:envio.id,origen_detalle_id:splits.length?split.id:null});
-    });
+    const trabajadorFondo=envio.trabajador_id!=null
+      ? DB.trabajadores.find(t=>String(t.id)===String(envio.trabajador_id)) : null;
+    if(trabajadorFondo?.con_fondo){
+      aplicarFondoAEnvioTrabajador(envio,entregasEfectivas);
+    }else if(!envio.descuenta_ahora){
+      entregasEfectivas.forEach(split=>{
+        const deuda=crearDeudaAutomatica({tipo:'pagar_a',persona:personaDeudaEnvio(envio,split),
+          monto:split.cantidad,divisa:split.divisa,fecha:envio.fecha_hora,nota:envio.nota||'Registrado desde envío',
+          origen:'envio',origen_id:envio.id,origen_detalle_id:splits.length?split.id:null});
+        if(envio.trabajador_id!=null)deuda.trabajador_id=envio.trabajador_id;
+      });
+    }
     applyEnvioBalance(envio,1);save();closeModal();toast('Envío guardado correctamente');
     onSaved&&onSaved();
     if(envio.descuenta_ahora) ofrecerNotificarWhatsApp(envio,envio.fecha_hora,'✅ Envío guardado');

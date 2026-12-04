@@ -41,6 +41,7 @@ function validarRespaldoImportable(incoming){
       if(nombre==='trabajadores'){
         if(registro.con_fondo!==undefined&&typeof registro.con_fondo!=='boolean')throw new Error('El indicador de fondo de un trabajador no es válido.');
         if(registro.fondo!==undefined&&(!esObjeto(registro.fondo)||Object.values(registro.fondo).some(v=>!Number.isFinite(Number(v))||Number(v)<0)))throw new Error('El fondo de un trabajador contiene importes inválidos.');
+        if(registro.con_fondo!==true&&Object.values(registro.fondo||{}).some(v=>Number(v)>0))throw new Error('Un trabajador sin fondo habilitado no puede tener dinero asignado.');
         const divisasValidas=new Set((incoming.divisas||[]).map(d=>String(d?.nombre||'')));
         if(Object.keys(registro.fondo||{}).some(divisa=>!divisasValidas.has(divisa)))throw new Error('El fondo de un trabajador hace referencia a una divisa que no existe en el respaldo.');
         if(registro.historial_fondo!==undefined&&!Array.isArray(registro.historial_fondo))throw new Error('El historial de fondo de un trabajador no es válido.');

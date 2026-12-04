@@ -34,15 +34,30 @@ function registrarMovimientoFondoConBalance(t,tipoFondo,divisa,importe,nota){
   registrarHistorialFondoTrabajador(t,tipoFondo,divisa,importe,nota,io?.id??null,io?.fecha_hora??Date.now());
 }
 function trabajadorFondoEsAnteriorALaDeuda(t,d){
-  if(!t||!d||d.fondo_exceso_trabajador)return false;asegurarFondoTrabajador(t);
+  if(!t||!d||d.fondo_exceso_trabajador)return false;
+  asegurarFondoTrabajador(t);
   const fechaDeuda=Number(d.creado_en||d.fecha||0);
   if(!fechaDeuda)return false;
-  // El fondo es posterior a la deuda solo si la primera entrega para esa
-  // divisa ocurrió después de crearla; una recarga posterior no vuelve
-  // retroactivamente elegibles deudas creadas cuando ya había fondo.
-  const entregas=t.historial_fondo.filter(m=>m.tipo==='dar_fondo'&&m.divisa===d.divisa)
-    .map(m=>Number(m.fecha||0)).filter(n=>Number.isFinite(n)&&n>0);
-  return entregas.length>0&&Math.min(...entregas)>fechaDeuda;
+  // Reconstruye el saldo del fondo en esa divisa justo cuando nació la deuda.
+  // Una recarga posterior solo habilita el pago desde el fondo si en la fecha
+  // de creación de la deuda el saldo era cero.
+  let saldo=0;
+  const movimientos=t.historial_fondo.filter(m=>m.divisa===d.divisa)
+    .slice().sort((a,b)=>Number(a.fecha||0)-Number(b.fecha||0));
+  for(const m of movimientos){
+    const fecha=Number(m.fecha||0);
+    if(!Number.isFinite(fecha)||fecha>fechaDeuda)break;
+    const importe=Math.max(0,Number(m.importe)||0);
+    if(m.tipo==='dar_fondo'||(m.tipo==='reversion_envio'&&
+      !/convertido en Me deben|devuelta al balance/i.test(String(m.nota||'')))){
+      saldo=round2(saldo+importe);
+    }else if(['devolver_fondo','descontar_envio','cubrir_exceso','pagar_deuda_antigua'].includes(m.tipo)){
+      saldo=round2(Math.max(0,saldo-importe));
+    }else if(m.tipo==='ajuste_desactivacion'){
+      saldo=0;
+    }
+  }
+  return saldo<=0.005;
 }
 function deudaPuedeDescontarseDeFondo(d,t){
   return !!(d&&d.tipo==='pagar_a'&&d.estado==='pendiente'&&t&&t.con_fondo&&

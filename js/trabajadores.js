@@ -34,7 +34,9 @@ function registrarMovimientoFondoConBalance(t,tipoFondo,divisa,importe,nota){
   registrarHistorialFondoTrabajador(t,tipoFondo,divisa,importe,nota,io?.id??null,io?.fecha_hora??Date.now());
 }
 function trabajadorFondoEsAnteriorALaDeuda(t,d){
-  if(!t||!d||d.fondo_exceso_trabajador)return false;
+  if(!t||!d)return false;
+  // Un faltante de envío solo puede ofrecerse si se creó con el fondo en cero.
+  if(d.fondo_exceso_trabajador&&!d.fondo_sin_saldo_al_crear)return false;
   asegurarFondoTrabajador(t);
   const fechaDeuda=Number(d.creado_en||d.fecha||0);
   if(!fechaDeuda)return false;

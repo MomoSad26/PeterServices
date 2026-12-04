@@ -243,6 +243,11 @@ function openEliminarDivisaModal(onDone){
         alertDialog('No se puede eliminar', `No se puede eliminar la divisa ${escapeDivisa(nombre)} porque tiene un saldo de ${fmtMoney(d.saldo)}. Para eliminarla, primero debe ajustar el saldo a cero (ej: usando In/Out o editando manualmente el saldo).`);
         return;
       }
+      const trabajadoresConFondo=(DB.trabajadores||[]).filter(t=>Number(t.fondo?.[nombre]||0)>0);
+      if(trabajadoresConFondo.length){
+        alertDialog('No se puede eliminar',`Hay fondos de ${trabajadoresConFondo.length} trabajador(es) asignados en esta divisa. Devuelva o resuelva esos fondos antes de eliminarla.`);
+        return;
+      }
       const activos = contarRegistrosActivosDeDivisa(nombre);
       if(activos > 0){
         alertDialog('No se puede eliminar', `Esta divisa tiene ${activos} registro${activos===1?'':'s'} activo${activos===1?'':'s'} asociado${activos===1?'':'s'}. Archívelos primero si desea eliminarla.`);

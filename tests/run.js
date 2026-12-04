@@ -1366,6 +1366,31 @@ function pruebasEstaticas(){
       await fondoApp.p.evaluate(()=>envioFormHtml({titulo:'Prueba cliente',entityLabel:'Cliente',entityName:'',showEntityPicker:false}).includes('id="ef-descuenta"')),
       'el descuento inmediato se oculta en envíos de trabajadores y se conserva para envíos de clientes');
 
+    const edicionTrabajador=await fondoApp.p.evaluate((divisa)=>{
+      const t={id:nextId('trabajadores'),nombre:'Trabajador Edicion',telefono:'5550004',activo:1,con_fondo:false,fondo:{},historial_fondo:[]};
+      DB.trabajadores.push(t);
+      const e={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:10,moneda:'USD',
+        precio:1,ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',cotizado_a:null,nota:'',
+        cantidad_entrega_global:5,divisa_entrega_global:divisa,cantidad_pagada:5,divisa_entrega:divisa,
+        descuenta_ahora:0,entregas:[{id:'split-edicion-1',cantidad:5,divisa}],ganancias_adicionales:[]};
+      DB.envios.push(e);
+      openEnvioEditModal(e.id,()=>{});
+      const campoOculto=!document.getElementById('ee-descuenta');
+      closeModal();
+      const nuevo={entity:t,entityTipo:'trabajador',cantidad_enviada:10,moneda:'USD',precio:1,cotizado_a:null,
+        ganancia:0,divisa_ganancia:divisa,forma_ganancia:'Efectivo',fecha_hora:e.fecha_hora,nota:'',
+        cantidad_entrega_global:9,divisa_entrega_global:divisa,
+        entregas:[{id:'split-edicion-1',cantidad:5,divisa},{id:'split-edicion-2',cantidad:4,divisa}],
+        ganancias_adicionales:[],descuenta_ahora:1};
+      guardarEdicionEnvio(e,nuevo);
+      const deudas=DB.deudas.filter(d=>d.origen==='envio'&&d.origen_id===e.id);
+      const grupo=obtenerGruposPagarATrabajadores().find(g=>g.trabajador_id===t.id);
+      return {campoOculto,descuento:e.descuenta_ahora,deudas:deudas.length,vinculadas:deudas.every(d=>d.trabajador_id===t.id),grupo:grupo?.items.length||0};
+    },D1);
+    check(edicionTrabajador.campoOculto&&edicionTrabajador.descuento===0&&edicionTrabajador.deudas===2&&
+      edicionTrabajador.vinculadas&&edicionTrabajador.grupo===2,
+      'editar envíos de trabajadores no permite descuento inmediato y vincula nuevos splits al trabajador y su grupo');
+
     await fondoApp.p.evaluate(([divisa,id])=>{
       const t=DB.trabajadores.find(x=>x.id===id);t.fondo[divisa]=10;
       openEliminarDivisaModal(()=>{});
@@ -1377,16 +1402,17 @@ function pruebasEstaticas(){
 
     const respaldoFondo=await fondoApp.p.evaluate((divisa,id)=>{
       const base={divisas:[{id:1,nombre:divisa}],clientes:[],trabajadores:[],envios:[],ventas:[],compras:[],gastos:[],in_out:[],deudas:[]};
-      let divisaInvalida=false,historialInvalido=false,conflictoFusion=false,estadoIgual=false;
+      let divisaInvalida=false,historialInvalido=false,fondoInconsistente=false,conflictoFusion=false,estadoIgual=false;
       try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',fondo:{OTRA:3}}]});}catch(e){divisaInvalida=true;}
       try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',historial_fondo:[{tipo:'desconocido',divisa,fecha:Date.now(),importe:1}]}]});}catch(e){historialInvalido=true;}
+      try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',con_fondo:false,fondo:{[divisa]:2}}]});}catch(e){fondoInconsistente=true;}
       const local=DB.trabajadores.find(t=>t.id===id);
       const copia=JSON.parse(JSON.stringify(local));
       try{validarFusionFondosTrabajadores({trabajadores:[{...copia,fondo:{[divisa]:99}}]});}catch(e){conflictoFusion=true;}
       try{validarFusionFondosTrabajadores({trabajadores:[JSON.parse(JSON.stringify(local))]});estadoIgual=true;}catch(e){}
-      return {divisaInvalida,historialInvalido,conflictoFusion,estadoIgual};
+      return {divisaInvalida,historialInvalido,fondoInconsistente,conflictoFusion,estadoIgual};
     },[D1,fondoBase.trabajadorId]);
-    check(respaldoFondo.divisaInvalida&&respaldoFondo.historialInvalido&&respaldoFondo.conflictoFusion&&respaldoFondo.estadoIgual,
+    check(respaldoFondo.divisaInvalida&&respaldoFondo.historialInvalido&&respaldoFondo.fondoInconsistente&&respaldoFondo.conflictoFusion&&respaldoFondo.estadoIgual,
       'los respaldos rechazan divisas e historiales inválidos y bloquean fusiones con fondos divergentes, pero aceptan snapshots iguales');
     await fondoApp.ctx.close();
 

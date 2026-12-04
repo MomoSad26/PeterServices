@@ -107,7 +107,8 @@ function openInOutDetalle(id, onChange, opts={}){
     closeModal();
     openInOutEditModal(io.id, onChange);
   };
-  document.getElementById('iod-close').onclick = volverDesdeDetalleMovimiento;
+  const cerrarBtn=document.getElementById('iod-close');
+  if(cerrarBtn)cerrarBtn.onclick=volverDesdeDetalleMovimiento;
   const eliminarBtn=document.getElementById('iod-del');
   if(eliminarBtn)eliminarBtn.onclick = ()=>{
     closeModal();

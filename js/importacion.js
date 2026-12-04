@@ -61,6 +61,7 @@ function validarRespaldoImportable(incoming){
            !divisasFondo.has(registro.fondo_sin_saldo_divisa)||
            !Number.isSafeInteger(Number(registro.fondo_sin_saldo_trabajador_id))||
            !(incoming.trabajadores||[]).some(t=>String(t.id)===String(registro.fondo_sin_saldo_trabajador_id))||
+           String(registro.fondo_sin_saldo_trabajador_id)!==String(registro.trabajador_id)||
            !Number.isFinite(Number(registro.fondo_cubierto_al_crear))||Number(registro.fondo_cubierto_al_crear)<0){
           throw new Error('Los datos de cobertura y saldo inicial de un faltante de fondo no son válidos.');
         }

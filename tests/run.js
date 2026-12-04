@@ -1412,6 +1412,17 @@ function pruebasEstaticas(){
     check(fondoEnEdicion.saldo===0&&fondoEnEdicion.consumo&&fondoEnEdicion.deudas===0,
       'al añadir un split nuevo durante la edición, el fondo disponible se aplica una sola vez');
 
+    const inOutProtegido=await fondoApp.p.evaluate(([divisa,workerId])=>{
+      const io={id:nextId('in_out'),tipo:'salida',cantidad:1,divisa,fecha_hora:Date.now(),nota:'Fondo protegido',
+        es_movimiento_fondo_trabajador:true,fondo_trabajador_id:workerId};
+      DB.in_out.push(io);openInOutDetalle(io.id,()=>{});
+      return {cerrar:!!document.getElementById('iod-close'),editar:!!document.getElementById('iod-edit'),
+        eliminar:!!document.getElementById('iod-del'),duplicar:!!document.getElementById('iod-duplicar')};
+    },[D1,fondoBase.trabajadorId]);
+    check(inOutProtegido.cerrar&&!inOutProtegido.editar&&!inOutProtegido.eliminar&&!inOutProtegido.duplicar,
+      'el movimiento In/Out de fondo está protegido y su detalle conserva un botón para cerrar');
+    await F.clic('#iod-close',200);
+
     await fondoApp.p.evaluate(([divisa,id])=>{
       const t=DB.trabajadores.find(x=>x.id===id);t.fondo[divisa]=10;
       openEliminarDivisaModal(()=>{});

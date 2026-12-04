@@ -155,6 +155,122 @@ function obtenerGruposMeDebenEstado(estado){
 }
 function obtenerGruposMeDebenPendientes(){return obtenerGruposMeDebenEstado('pendiente');}
 function grupoMeDebenPorClave(clave,estado='pendiente'){return obtenerGruposMeDebenEstado(estado).find(g=>g.key===clave)||null;}
+function obtenerGruposPagarATrabajadores(){
+  const porTrabajador=new Map();
+  (DB.deudas||[]).filter(d=>d.tipo==='pagar_a'&&d.estado==='pendiente'&&!d.fondo_exceso_trabajador).forEach(d=>{
+    const t=trabajadorPorDeudaPagarA(d);if(!t)return;
+    asegurarFondoTrabajador(t);if(t.con_fondo)return;
+    const clave=String(t.id);
+    if(!porTrabajador.has(clave))porTrabajador.set(clave,{esGrupoPagarA:true,key:'trabajador:'+clave,
+      trabajador_id:t.id,trabajador:t,persona:t.nombre,items:[],porDivisa:{},fecha_primera:0,fecha_ultima:0});
+    const g=porTrabajador.get(clave);g.items.push(d);g.porDivisa[d.divisa]=round2((g.porDivisa[d.divisa]||0)+Number(d.monto||0));
+    const fecha=Number(d.creado_en||d.fecha||0);g.fecha_primera=g.fecha_primera?Math.min(g.fecha_primera,fecha):fecha;g.fecha_ultima=Math.max(g.fecha_ultima,fecha);
+  });
+  return [...porTrabajador.values()].filter(g=>g.items.length>=2).map(g=>{
+    g.items.sort((a,b)=>Number(b.fecha||b.creado_en||0)-Number(a.fecha||a.creado_en||0)||(b.id||0)-(a.id||0));return g;
+  });
+}
+function obtenerItemsPagarA(){
+  const deudas=DB.deudas.filter(d=>d.tipo==='pagar_a'&&d.estado==='pendiente');
+  const grupos=obtenerGruposPagarATrabajadores(),ids=new Set(grupos.flatMap(g=>g.items.map(d=>d.id)));
+  const items=[...deudas.filter(d=>!ids.has(d.id)),...grupos];
+  const fecha=x=>x.esGrupoPagarA?x.fecha_ultima:Number(x.creado_en||x.fecha||0);
+  return deudasOrden==='az'
+    ?items.sort((a,b)=>String(a.persona||'').localeCompare(String(b.persona||''),'es',{sensitivity:'base'})||fecha(b)-fecha(a))
+    :items.sort((a,b)=>fecha(b)-fecha(a)||Number(b.id||0)-Number(a.id||0));
+}
+function deudaGrupoTieneMensajeroNotificado(d){
+  if(d.mensajero_notificado_fecha)return true;
+  const e=d.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;
+  if(!e)return false;
+  const r=resolverEntregaEnvioDeDeuda(d,e);
+  return r.estado==='identificada'&&!!r.entrega?.mensajero_notificado_fecha;
+}
+function payloadEnvioParaNotificarDeuda(d){
+  const e=d?.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;if(!e)return null;
+  const r=resolverEntregaEnvioDeDeuda(d,e);if(r.estado!=='identificada')return null;
+  const x=r.entrega;
+  return {...e,split_id:x.id,cantidad_pagada:x.cantidad,divisa_entrega:x.divisa,
+    destinatario_id:x.destinatario_id,destinatario_nombre:x.destinatario_nombre,
+    mensajero_notificado_id:x.mensajero_notificado_id,mensajero_notificado_nombre:x.mensajero_notificado_nombre,
+    mensajero_notificado_fecha:x.mensajero_notificado_fecha};
+}
+function puedeNotificarDeudaIndividual(d){
+  const payload=payloadEnvioParaNotificarDeuda(d);return !!(payload&&destinatarioActivoDeEnvio(payload));
+}
+function pagarGrupoPagarATrabajador(trabajadorId,onChange){
+  const g=obtenerGruposPagarATrabajadores().find(x=>String(x.trabajador_id)===String(trabajadorId));if(!g)return;
+  for(const d of g.items){
+    const e=d.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;
+    if(e&&deudaEnvioEntregaAmbigua(d,e)){
+      alertDialog('Pago bloqueado','No se puede pagar el grupo porque una deuda tiene una entrega antigua sin identificar. Asigne la entrega correcta y vuelva a intentarlo.');return;
+    }
+  }
+  const ejecutar=()=>{
+    const fecha=Date.now();
+    g.items.forEach(d=>{
+      const e=d.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;
+      d.estado='pagado';d.fecha_cierre=fecha;
+      const descuenta=d.fondo_exceso_trabajador?true:(e?deudaEnvioDescuentaBalance(d,e):!!(d.afecta_balance||d.origen==='compra'));
+      if(descuenta)adjustBalance(d.divisa,-Number(d.monto||0));
+    });
+    save();grupoPagarExpandidoId=null;toast('Grupo de deudas pagado');onChange&&onChange();
+  };
+  const avisadas=g.items.filter(deudaGrupoTieneMensajeroNotificado);
+  if(avisadas.length){
+    const detalle=avisadas.map(d=>'• '+fmtDateShort(d.fecha)+' · '+fmtMoney(d.monto)+' '+escapeDivisa(d.divisa)).join('\n');
+    confirmDialog('Se pagará el grupo de '+escapeHtml(g.trabajador.nombre)+'. Hay '+avisadas.length+
+      ' entrega(s) con mensajero notificado:\n'+detalle+'\nNo se aplican tarifas a trabajadores. ¿Continuar?',ejecutar,
+      {okLabel:'Pagar grupo',cancelLabel:'Cancelar',danger:false});
+  }else ejecutar();
+}
+function contenidoGrupoPagarAHtml(g){
+  let filas='';
+  g.items.forEach(d=>{
+    const payload=payloadEnvioParaNotificarDeuda(d),envio=d.origen==='envio'?DB.envios.find(x=>x.id===d.origen_id):null;
+    const destinatario=payload?.destinatario_nombre||d.persona||'Entrega';
+    filas+='<div style="border-top:1px solid var(--line-main);padding:9px 0;">'+
+      '<div class="sumrow"><span class="k">'+fmtDateShort(d.fecha)+' · '+escapeHtml(destinatario)+
+      '</span><span class="v">'+fmtMoney(d.monto)+' '+escapeDivisa(d.divisa)+'</span></div>'+
+      '<div class="modal-actions" style="margin-top:6px;">'+
+      '<button type="button" class="btn btn-outline btn-sm" data-detalle-pagar-deuda="'+d.id+'">Ver detalle</button>'+
+      (payload&&destinatarioActivoDeEnvio(payload)?'<button type="button" class="btn btn-outline btn-sm" data-notificar-pagar-deuda="'+d.id+'">Notificar mensajero</button>':'')+
+      (envio?'<button type="button" class="btn btn-ghost btn-sm" data-editar-envio-grupo="'+envio.id+'">Editar envío</button>':'')+
+      '</div></div>';
+  });
+  return '<div class="card" style="margin:0 0 10px;padding:10px;">'+
+    '<div style="font-weight:800;margin-bottom:5px;">'+g.items.length+' envíos pendientes</div>'+filas+
+    '<button type="button" class="btn btn-primary btn-block" style="margin-top:8px;" data-pagar-grupo-trabajador="'+g.trabajador_id+'">Pagar grupo completo</button></div>';
+}
+function deudaFilaTrabajadorHtml(d){
+  if(!d||!d.esGrupoPagarA)return '';
+  const totales=Object.entries(d.porDivisa).map(([divisa,monto])=>fmtMoney(monto)+' '+escapeDivisa(divisa)).join(' · ');
+  return '<div class="pagar-grupo-trabajador" style="margin-bottom:8px;">'+
+    '<button type="button" class="list-item" data-toggle-grupo-pagar="'+d.trabajador_id+'" aria-expanded="false" style="width:100%;text-align:left;">'+
+    '<div class="avatar">👷</div><div class="li-main"><div class="li-title">'+escapeHtml(d.trabajador.nombre)+'</div>'+
+    '<div class="li-sub">'+d.items.length+' envíos pendientes · Toca para expandir</div></div>'+
+    '<div class="li-trail"><div class="li-amount">'+totales+'</div><div class="li-sub">Grupo de trabajador</div></div></button>'+
+    '<div data-contenido-grupo-pagar="'+d.trabajador_id+'" style="display:none;margin:0 0 8px;">'+contenidoGrupoPagarAHtml(d)+'</div></div>';
+}
+function abrirGrupoPagarADesdeBusqueda(trabajadorId,onChange){
+  const g=obtenerGruposPagarATrabajadores().find(x=>String(x.trabajador_id)===String(trabajadorId));
+  if(!g){toast('El grupo ya no está disponible.');return;}
+  openModal('<div class="modal-title">👷 '+escapeHtml(g.trabajador.nombre)+'</div>'+
+    '<div class="subtle">'+g.items.length+' envíos pendientes</div>'+contenidoGrupoPagarAHtml(g)+
+    '<div class="modal-actions"><button class="btn btn-outline btn-block" id="pga-cerrar">Cerrar</button></div>');
+  document.getElementById('pga-cerrar').onclick=closeModal;
+  document.querySelectorAll('[data-detalle-pagar-deuda]').forEach(b=>b.onclick=()=>{
+    const d=DB.deudas.find(x=>x.id===Number(b.dataset.detallePagarDeuda));if(d){closeModal();openDeudaDetalle(d.id,onChange);}
+  });
+  document.querySelectorAll('[data-editar-envio-grupo]').forEach(b=>b.onclick=()=>{closeModal();openEnvioEditModal(Number(b.dataset.editarEnvioGrupo),onChange);});
+  document.querySelectorAll('[data-notificar-pagar-deuda]').forEach(b=>b.onclick=()=>{
+    const d=DB.deudas.find(x=>x.id===Number(b.dataset.notificarPagarDeuda)),payload=d&&payloadEnvioParaNotificarDeuda(d);
+    if(payload)enviarEntregaAMensajero(payload,onChange,d.id);
+  });
+  document.querySelectorAll('[data-pagar-grupo-trabajador]').forEach(b=>b.onclick=()=>{
+    const id=Number(b.dataset.pagarGrupoTrabajador);closeModal();pagarGrupoPagarATrabajador(id,onChange);
+  });
+}
 function nombreGrupoMeDeben(g){
   if(!g?.esGrupoVirtual)return g?.persona||'Sin nombre';
   return nombreCompradorParaMostrar(g.comprador||{

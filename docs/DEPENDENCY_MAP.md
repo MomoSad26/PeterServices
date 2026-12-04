@@ -1,6 +1,6 @@
 # Mapa de dependencias y efectos colaterales
 
-Última actualización: 2026-11-29
+Última actualización: 2026-12-03
 
 Este mapa indica dónde empieza una tarea, qué otras áreas pueden verse afectadas y qué conviene comprobar antes de darla por terminada. No es un grafo exhaustivo: confirma referencias y consumidores en el código actual.
 

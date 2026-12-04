@@ -70,7 +70,7 @@ function aplicarFondoAEnvioTrabajador(envio,entregas){
 function revertirHistorialFondoTrabajador(t,idsOperacion,nota){
   if(!t)return;asegurarFondoTrabajador(t);
   const ids=new Set((Array.isArray(idsOperacion)?idsOperacion:[idsOperacion]).filter(x=>x!==null&&x!==undefined).map(String));
-  const tipos=new Set(['descontar_envio','cubrir_exceso']);
+  const tipos=new Set(['descontar_envio','cubrir_exceso','pagar_deuda_antigua']);
   const revertidos=t.historial_fondo.filter(m=>tipos.has(m.tipo)&&ids.has(String(m.id_operacion)));
   if(!revertidos.length)return;
   const totales={};revertidos.forEach(m=>{totales[m.divisa]=round2((totales[m.divisa]||0)+Math.max(0,Number(m.importe)||0));});

@@ -1299,6 +1299,7 @@ function pruebasEstaticas(){
       if(elegible)procesarPagoDesdeFondoTrabajador(deuda,t,()=>{});
       return {trabajadorId:t.id,deudaId:deuda.id,monto:deuda.monto,esExceso:deuda.fondo_exceso_trabajador,
         saldoCeroAlCrear:deuda.fondo_sin_saldo_al_crear,grupos:gruposCero.length,elegible,
+        descuentaBalance:deudaEnvioDescuentaBalance(deuda,envio),
         estado:deuda.estado,fondoRestante:t.fondo[divisa],balanceAntes:saldoAntes,balanceDespues:findDivisa(divisa).saldo,
         movimientoPago:t.historial_fondo.some(m=>m.tipo==='pagar_deuda_antigua'&&String(m.id_operacion)===String(deuda.id))};
     },D1);
@@ -1310,7 +1311,7 @@ function pruebasEstaticas(){
     check(defaultsFondo.conFondo===false&&defaultsFondo.saldo===0&&defaultsFondo.historial,
       'los trabajadores históricos sin campos nuevos conservan compatibilidad y se interpretan sin fondo');
 
-    check(fondoBase.esExceso&&fondoBase.saldoCeroAlCrear&&fondoBase.grupos===0,
+    check(fondoBase.esExceso&&fondoBase.saldoCeroAlCrear&&fondoBase.grupos===0&&!fondoBase.descuentaBalance,
       'un trabajador con fondo habilitado y saldo cero genera una deuda individual, no un grupo');
     check(fondoBase.elegible&&fondoBase.estado==='pagado'&&fondoBase.fondoRestante===10&&
       fondoBase.balanceAntes===fondoBase.balanceDespues&&fondoBase.movimientoPago,
@@ -1327,9 +1328,9 @@ function pruebasEstaticas(){
       t.fondo[divisa]=25;
       t.historial_fondo.push({fecha:Date.now()+1000,tipo:'dar_fondo',divisa,importe:25,nota:'Nueva asignación',id_operacion:null});
       return {monto:deuda.monto,marcadaCero:deuda.fondo_sin_saldo_al_crear,
-        elegible:deudaPuedeDescontarseDeFondo(deuda,t),cubierto:5};
+        elegible:deudaPuedeDescontarseDeFondo(deuda,t),descuentaBalance:deudaEnvioDescuentaBalance(deuda,envio),cubierto:5};
     },D1);
-    check(excesoParcial.monto===15&&!excesoParcial.marcadaCero&&!excesoParcial.elegible,
+    check(excesoParcial.monto===15&&!excesoParcial.marcadaCero&&!excesoParcial.elegible&&excesoParcial.descuentaBalance,
       'el faltante de un envío parcialmente cubierto no puede pagarse retroactivamente con fondos nuevos');
 
     const gruposTrabajador=await fondoApp.p.evaluate((divisa)=>{

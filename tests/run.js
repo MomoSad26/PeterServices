@@ -1287,11 +1287,24 @@ function pruebasEstaticas(){
     const fondoBase=await fondoApp.p.evaluate(([divisa,otraDivisa])=>{
       const t={id:nextId('trabajadores'),nombre:'Trabajador Fondo Cero',telefono:'5550001',fecha_registro:Date.now(),activo:1,con_fondo:true,fondo:{},historial_fondo:[]};
       DB.trabajadores.push(t);
-      const envio={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:20,moneda:'USD',precio:1,ganancia:0,divisa_ganancia:divisa,descuenta_ahora:0,entregas:[]};
+      const envio={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:20,moneda:'USD',precio:1,ganancia:0,divisa_ganancia:divisa,descuenta_ahora:0,
+        entregas:[{id:'split-saldo-cero',cantidad:20,divisa}]};
       DB.envios.push(envio);
       aplicarFondoAEnvioTrabajador(envio,[{id:'split-saldo-cero',cantidad:20,divisa}]);
       const deuda=DB.deudas.find(d=>d.origen==='envio'&&d.origen_id===envio.id);
+      // Simula deudas históricas normales del trabajador: deben seguir individuales
+      // aunque posteriormente se habilite su fondo, incluso cuando queda en cero.
+      const deudaPreviaA={id:nextId('deudas'),tipo:'pagar_a',persona:t.nombre,monto:3,divisa,fecha:Date.now()-2000,
+        creado_en:Date.now()-2000,afecta_balance:1,estado:'pendiente',origen:null,trabajador_id:t.id};
+      const deudaPreviaB={id:nextId('deudas'),tipo:'pagar_a',persona:t.nombre,monto:4,divisa,fecha:Date.now()-1000,
+        creado_en:Date.now()-1000,afecta_balance:1,estado:'pendiente',origen:null,trabajador_id:t.id};
+      DB.deudas.push(deudaPreviaA,deudaPreviaB);
       const gruposCero=obtenerGruposPagarATrabajadores();
+      const itemsPagarA=obtenerItemsPagarA();
+      const grupoTrabajadorConFondo=gruposCero.some(g=>String(g.trabajador_id)===String(t.id));
+      const deudasPreviasIndividuales=[deudaPreviaA,deudaPreviaB].every(d=>
+        itemsPagarA.some(item=>String(item.id)===String(d.id)&&!item.esGrupoPagarA));
+      const deudaGeneradaIndividual=itemsPagarA.some(item=>String(item.id)===String(deuda.id)&&!item.esGrupoPagarA);
       const saldoAntes=findDivisa(divisa).saldo;
       t.fondo[divisa]=30;
       t.historial_fondo.push({fecha:Number(deuda.creado_en||deuda.fecha)+1000,tipo:'dar_fondo',divisa,importe:30,nota:'Fondo posterior de prueba',id_operacion:null});
@@ -1302,7 +1315,8 @@ function pruebasEstaticas(){
       deuda.divisa=divisa;deuda.fondo_sin_saldo_al_crear=true;deuda.fondo_sin_saldo_divisa=divisa;delete t.fondo[otraDivisa];
       if(elegible)procesarPagoDesdeFondoTrabajador(deuda,t,()=>{});
       return {trabajadorId:t.id,deudaId:deuda.id,monto:deuda.monto,esExceso:deuda.fondo_exceso_trabajador,
-        saldoCeroAlCrear:deuda.fondo_sin_saldo_al_crear,grupos:gruposCero.length,elegible,
+        saldoCeroAlCrear:deuda.fondo_sin_saldo_al_crear,grupos:gruposCero.length,grupoTrabajadorConFondo,
+        deudasPreviasIndividuales,deudaGeneradaIndividual,elegible,
         descuentaBalance:descuentaBalanceAntes,
         estado:deuda.estado,fondoRestante:t.fondo[divisa],balanceAntes:saldoAntes,balanceDespues:findDivisa(divisa).saldo,
         movimientoPago:t.historial_fondo.some(m=>m.tipo==='pagar_deuda_antigua'&&String(m.id_operacion)===String(deuda.id)),
@@ -1316,8 +1330,10 @@ function pruebasEstaticas(){
     check(defaultsFondo.conFondo===false&&defaultsFondo.saldo===0&&defaultsFondo.historial,
       'los trabajadores históricos sin campos nuevos conservan compatibilidad y se interpretan sin fondo');
 
-    check(fondoBase.esExceso&&fondoBase.saldoCeroAlCrear&&fondoBase.grupos===0&&!fondoBase.descuentaBalance,
-      'un trabajador con fondo habilitado y saldo cero genera una deuda individual, no un grupo');
+    check(fondoBase.esExceso&&fondoBase.saldoCeroAlCrear&&fondoBase.grupos===0&&
+      !fondoBase.grupoTrabajadorConFondo&&fondoBase.deudasPreviasIndividuales&&fondoBase.deudaGeneradaIndividual&&
+      !fondoBase.descuentaBalance,
+      'un trabajador con fondo habilitado y saldo cero mantiene individuales sus deudas nuevas e históricas, sin agruparlas ni descontar dos veces el balance');
     check(fondoBase.elegible&&!fondoBase.elegibleDivisaCambiada&&fondoBase.estado==='pagado'&&fondoBase.fondoRestante===10&&
       fondoBase.balanceAntes===fondoBase.balanceDespues&&fondoBase.movimientoPago,
       'una deuda nacida con fondo cero puede pagarse con una asignación posterior sin volver a descontar el balance general');
@@ -1326,7 +1342,8 @@ function pruebasEstaticas(){
       const t={id:nextId('trabajadores'),nombre:'Trabajador Fondo Parcial',telefono:'5550002',activo:1,con_fondo:true,
         fondo:{[divisa]:5},historial_fondo:[{fecha:Date.now()-5000,tipo:'dar_fondo',divisa,importe:5,nota:'Fondo previo',id_operacion:null}]};
       DB.trabajadores.push(t);
-      const envio={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:20,moneda:'USD',precio:1,ganancia:0,divisa_ganancia:divisa,descuenta_ahora:0,entregas:[]};
+      const envio={id:nextId('envios'),tipo:'trabajador',trabajador_id:t.id,fecha_hora:Date.now(),cantidad_enviada:20,moneda:'USD',precio:1,ganancia:0,divisa_ganancia:divisa,descuenta_ahora:0,
+        entregas:[{id:'split-fondo-parcial',cantidad:20,divisa}]};
       DB.envios.push(envio);
       aplicarFondoAEnvioTrabajador(envio,[{id:'split-fondo-parcial',cantidad:20,divisa}]);
       const deuda=DB.deudas.find(d=>d.origen==='envio'&&d.origen_id===envio.id);
@@ -1482,7 +1499,7 @@ function pruebasEstaticas(){
       'no permite eliminar una divisa con saldo asignado al fondo de un trabajador');
     await F.clic('#ad-ok',200);
 
-    const respaldoFondo=await fondoApp.p.evaluate((divisa,id)=>{
+    const respaldoFondo=await fondoApp.p.evaluate(divisa=>{
       const base={divisas:[{id:1,nombre:divisa}],clientes:[],trabajadores:[],envios:[],ventas:[],compras:[],gastos:[],in_out:[],deudas:[]};
       let divisaInvalida=false,historialInvalido=false,fondoInconsistente=false,trabajadorMarcaInvalido=false,marcaValida=false,conflictoFusion=false,estadoIgual=false;
       try{validarRespaldoImportable({...base,trabajadores:[{id:1,nombre:'A',con_fondo:true,fondo:{OTRA:3}}]});}catch(e){divisaInvalida=true;}
@@ -1494,13 +1511,22 @@ function pruebasEstaticas(){
         fondo_cubierto_al_crear:0,fondo_sin_saldo_trabajador_id:2};
       try{validarRespaldoImportable({...base,trabajadores:[trabajadorRespaldo],deudas:[{...deudaMarcada,fondo_sin_saldo_trabajador_id:3}]});}catch(e){trabajadorMarcaInvalido=true;}
       try{validarRespaldoImportable({...base,trabajadores:[trabajadorRespaldo],deudas:[deudaMarcada]});marcaValida=true;}catch(e){}
-      const local=DB.trabajadores.find(t=>t.id===id);
+      // La regresión de fusión usa una ficha local creada aquí mismo; no depende
+      // de que otra prueba haya conservado un trabajador ni de sus IDs.
+      const trabajadorLocal={id:nextId('trabajadores'),nombre:'Trabajador Respaldo Local',telefono:'5550099',
+        fecha_registro:Date.now(),activo:1,con_fondo:true,fondo:{[divisa]:12},
+        historial_fondo:[{fecha:Date.now()-1000,tipo:'dar_fondo',divisa,importe:12,nota:'Fondo local de prueba',id_operacion:null}]};
+      DB.trabajadores.push(trabajadorLocal);
+      const local=DB.trabajadores.find(t=>String(t.id)===String(trabajadorLocal.id));
+      if(!local)throw new Error('No se pudo preparar el trabajador local para la prueba de fusión.');
       const copia=JSON.parse(JSON.stringify(local));
-      try{validarFusionFondosTrabajadores({trabajadores:[{...copia,fondo:{[divisa]:99}}]});}catch(e){conflictoFusion=true;}
-      try{validarFusionFondosTrabajadores({trabajadores:[JSON.parse(JSON.stringify(local))]});estadoIgual=true;}catch(e){}
-      return {divisaInvalida,historialInvalido,fondoInconsistente,trabajadorMarcaInvalido,marcaValida,conflictoFusion,estadoIgual};
-    },[D1,fondoBase.trabajadorId]);
-    check(respaldoFondo.divisaInvalida&&respaldoFondo.historialInvalido&&respaldoFondo.fondoInconsistente&&respaldoFondo.trabajadorMarcaInvalido&&respaldoFondo.marcaValida&&respaldoFondo.conflictoFusion&&respaldoFondo.estadoIgual,
+      const copiaDivergente={...copia,fondo:{...copia.fondo,[divisa]:99}};
+      try{validarFusionFondosTrabajadores({trabajadores:[copiaDivergente]});}catch(e){conflictoFusion=true;}
+      try{validarFusionFondosTrabajadores({trabajadores:[copia]});estadoIgual=true;}catch(e){}
+      return {divisaInvalida,historialInvalido,fondoInconsistente,trabajadorMarcaInvalido,marcaValida,conflictoFusion,estadoIgual,
+        trabajadorLocalEncontrado:!!local};
+    },D1);
+    check(respaldoFondo.divisaInvalida&&respaldoFondo.historialInvalido&&respaldoFondo.fondoInconsistente&&respaldoFondo.trabajadorMarcaInvalido&&respaldoFondo.marcaValida&&respaldoFondo.conflictoFusion&&respaldoFondo.estadoIgual&&respaldoFondo.trabajadorLocalEncontrado,
       'los respaldos rechazan divisas e historiales inválidos y bloquean fusiones con fondos divergentes, pero aceptan snapshots iguales');
     await fondoApp.ctx.close();
 

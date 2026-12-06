@@ -15,9 +15,45 @@ const paginacion = {
   deudas_pagar:    {actual:1},
 };
 
-// Orden determinista: por fecha descendente y, a igual fecha, por id
-// descendente (así un ítem nunca "salta" de una página a otra).
-function ordenFechaDesc(a, b){ return (b.fecha_hora||0)-(a.fecha_hora||0) || (b.id||0)-(a.id||0); }
+// Convierte fechas numéricas (epoch en ms) o fechas textuales válidas a
+// timestamp. Los valores ausentes/incorrectos se ordenan al final.
+function timestampOrdenFecha(valor){
+  if(valor===null || valor===undefined || valor==='') return null;
+  if(valor instanceof Date){
+    const t=valor.getTime();
+    return Number.isFinite(t)?t:null;
+  }
+  const n=Number(valor);
+  if(Number.isFinite(n)) return n;
+  const t=Date.parse(valor);
+  return Number.isFinite(t)?t:null;
+}
+function numeroOrdenId(valor){
+  if(valor===null || valor===undefined || valor==='') return null;
+  const n=Number(valor);
+  return Number.isFinite(n)?n:null;
+}
+// Comparador común: fecha descendente, ID descendente y, si ambos coinciden,
+// una clave secundaria estable.
+function compararFechaIdDesc(fechaA,idA,fechaB,idB,claveA='',claveB=''){
+  const ta=timestampOrdenFecha(fechaA),tb=timestampOrdenFecha(fechaB);
+  if(ta===null&&tb!==null)return 1;
+  if(tb===null&&ta!==null)return -1;
+  if(ta!==null&&tb!==null&&ta!==tb)return tb>ta?1:-1;
+  const ia=numeroOrdenId(idA),ib=numeroOrdenId(idB);
+  if(ia===null&&ib!==null)return 1;
+  if(ib===null&&ia!==null)return -1;
+  if(ia!==null&&ib!==null&&ia!==ib)return ib>ia?1:-1;
+  const ka=String(claveA??''),kb=String(claveB??'');
+  return ka<kb?-1:ka>kb?1:0;
+}
+function claveOrdenRegistro(r){
+  return [r?.origen,r?.tipo,r?.concepto??r?.nota??r?.persona,r?.divisa,r?.monto??r?.cantidad]
+    .map(v=>String(v??'')).join('\\u001f');
+}
+function ordenFechaDesc(a,b){
+  return compararFechaIdDesc(a?.fecha_hora,a?.id,b?.fecha_hora,b?.id,claveOrdenRegistro(a),claveOrdenRegistro(b));
+}
 
 function paginarArray(lista, estado, tam=TAM_PAGINA){
   const totalPaginas = Math.max(1, Math.ceil(lista.length/tam));

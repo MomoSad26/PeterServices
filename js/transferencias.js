@@ -23,7 +23,7 @@ function renderTransferencias(content){
   const listEl=document.getElementById('ti-list');
   function refresh(){
     if(!document.body.contains(listEl)) return;
-    const items=(DB.transferencias||[]).filter(r=>busquedaFiltrarRegistroLista('transferencias',r)).slice().sort((a,b)=>(Number(b.fecha_hora||0)-Number(a.fecha_hora||0))||(b.id||0)-(a.id||0));
+    const items=(DB.transferencias||[]).filter(r=>busquedaFiltrarRegistroLista('transferencias',r)).slice().sort(ordenFechaDesc);
     const pag=paginarArray(items,estado);
     listEl.innerHTML=items.length?pag.items.map(t=>`
       <div class="list-item" data-id="${t.id}">

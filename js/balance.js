@@ -116,6 +116,33 @@ function computeFilteredBalance(period){
   return totals;
 } 
 
+/* Copia texto sin modificar el saldo persistido. El fallback cubre WebViews
+   donde la Clipboard API no está disponible o no concede permiso. */
+async function copiarTextoBalanceAlPortapapeles(texto){
+  try{
+    if(navigator.clipboard && typeof navigator.clipboard.writeText==='function'){
+      await navigator.clipboard.writeText(texto);
+      return true;
+    }
+  }catch(err){
+    // Intenta el método compatible con WebViews antiguos.
+  }
+  const area=document.createElement('textarea');
+  area.value=texto;
+  area.setAttribute('readonly','');
+  area.style.position='fixed';
+  area.style.top='-1000px';
+  area.style.left='-1000px';
+  area.style.opacity='0';
+  document.body.appendChild(area);
+  area.select();
+  area.setSelectionRange(0,area.value.length);
+  let copiado=false;
+  try{ copiado=document.execCommand('copy'); }catch(err){}
+  area.remove();
+  return copiado;
+}
+
 function renderBalance(content){
   content.innerHTML = `
     <h1 class="section-title">Balance del negocio</h1>
@@ -173,7 +200,17 @@ function renderBalance(content){
           <div class="amt ${d.saldo<0?'neg':''}" data-action="editar" style="flex:1;">${fmtMoney(d.saldo)}</div>
           <button class="eye-btn" data-action="historial" aria-label="Historial de movimientos">👁️</button>
         </div>
-        <div class="bal-edit" data-action="editar">✎ Editar divisa</div>
+        <div class="bal-card-actions">
+          <button type="button" class="bal-edit" data-action="editar">✎ Editar divisa</button>
+          <button type="button" class="bal-copy-btn" data-action="copiar"
+            aria-label="Copiar valor de ${escapeHtml(nombreDivisaVisible(d.nombre))}"
+            title="Copiar valor">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="8" y="8" width="12" height="13" rx="2"></rect>
+              <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"></path>
+            </svg>
+          </button>
+        </div>
       </div>`).join('');
     el.querySelectorAll('.bal-card').forEach(card=>{
       const nombre = card.dataset.divisa;
@@ -184,6 +221,24 @@ function renderBalance(content){
       card.querySelectorAll('[data-action="editar"]').forEach(elx=>{
         elx.onclick = ()=>editarDivisa(nombre, refreshGeneral);
       });
+      const botonCopiar=card.querySelector('[data-action="copiar"]');
+      botonCopiar.onclick=async e=>{
+        e.preventDefault();
+        e.stopPropagation();
+        const divisaActual=findDivisa(nombre);
+        if(!divisaActual) return;
+        // Usa saldo y etiqueta visibles actuales de la tarjeta, no campos del editor.
+        const texto=`${fmtMoney(divisaActual.saldo)} ${nombreDivisaVisible(divisaActual.nombre)}`;
+        const copiado=await copiarTextoBalanceAlPortapapeles(texto);
+        if(!copiado) return;
+        botonCopiar.innerHTML='✓';
+        if(botonCopiar._temporizadorCopiado) clearTimeout(botonCopiar._temporizadorCopiado);
+        botonCopiar._temporizadorCopiado=setTimeout(()=>{
+          if(!botonCopiar.isConnected) return;
+          botonCopiar.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"></rect><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3"></path></svg>';
+          botonCopiar._temporizadorCopiado=null;
+        },2000);
+      };
       card.querySelector('[data-action="historial"]').onclick = ()=> openHistorialDivisa(nombre);
     });
   }

@@ -1,6 +1,6 @@
 # Invariantes del proyecto Remesas
 
-Última actualización: 2026-12-03
+Última actualización: 2026-12-06
 
 Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de instalar actualizaciones. Se deben revisar antes de modificar código funcional, persistencia, navegación, PWA o Android. Si una tarea exige cambiar una de ellas, debe tratarse como una decisión técnica explícita, no como un efecto secundario.
 
@@ -44,6 +44,7 @@ Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de 
 - **Operaciones** es una agrupación visual, no una fusión de datos: Compra y Ventas conservan sus registros, formularios, historiales y efectos contables separados. Al entrar por primera vez se selecciona Compra; al alternar pestañas se conserva el estado en memoria de la sesión. El título superior refleja la pestaña activa.
 - El nombre visible de una divisa se puede modificar únicamente desde Balance → Editar divisa. Debe ser obligatorio, tener como máximo 30 caracteres y no duplicar otra etiqueta tras normalizar mayúsculas, tildes y espacios. El cambio requiere confirmación explícita.
 - Los valores de los selectores y las comparaciones/filtros internos usan siempre `nombre`; las etiquetas, listados, paneles, historiales, búsqueda y reportes muestran `nombre_visible`.
+- En las tarjetas de divisa del Balance general, «Editar divisa» debe ser un botón de ancho propio; pulsar el espacio vacío de su fila no abre el editor. «Copiar valor» copia el saldo vigente formateado con `fmtMoney()` y `nombreDivisaVisible()` sin alterar datos, y confirma con un check temporal de 2 segundos. Este control no aparece dentro del editor ni en otros módulos.
 
 ## Fondo de trabajadores y deudas de sus envíos (2026-12-03)
 

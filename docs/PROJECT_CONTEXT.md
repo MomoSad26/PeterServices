@@ -1,6 +1,6 @@
 # Contexto técnico del proyecto Remesas
 
-Última actualización: 2026-12-03
+Última actualización: 2026-12-06
 
 ## Producto y arquitectura
 
@@ -36,6 +36,7 @@ Remesas es una aplicación local de gestión de un negocio de remesas: clientes,
 - `js/fecha-previa.js` añade controles ◀/▶ de día a todos los campos editables `date` y `datetime-local`, incluidos los que aparecen dinámicamente en formularios y filtros. Emite eventos `input` y `change`; `datetime-local` conserva su hora y usa aritmética de calendario local.
 - El menú lateral contiene 14 entradas. Operaciones ocupa la antigua posición de Compras y usa una sola ruta: `#/operaciones`. `operacionesTab` (`compra`/`ventas`) vive en memoria; Compra abre por defecto y el topbar refleja la pestaña. Los alias `#/compras` y `#/ventas` llevan a la pestaña respectiva. El Panel enlaza cada indicador con su pestaña y el buscador conserva secciones separadas; las tablas y reglas de Compra y Ventas no se fusionan.
 - Cada divisa conserva `nombre` como clave interna inmutable y `nombre_visible` como etiqueta editable únicamente desde Balance → Editar divisa. Todas las relaciones, comparaciones y filtros persistidos usan `nombre`; toda presentación usa `nombre_visible`. Las divisas nuevas nacen con ambos nombres iguales y la carga local completa `nombre_visible` ausente con `nombre`.
+- Las tarjetas del Balance general ofrecen «Copiar valor»: copia el saldo actual con `fmtMoney()` y la etiqueta visible de la divisa, sin editar ni guardar datos. El check de confirmación dura 2 segundos y reinicia su plazo en pulsaciones repetidas. «Editar divisa» es un botón independiente de ancho propio; el hueco de la fila no activa el editor.
 - Los respaldos JSON incluyen ambos campos de la tabla `divisas`. Al importar respaldos antiguos se asigna `nombre_visible = nombre`; una etiqueta personalizada local prevalece sobre una importada para la misma divisa y las colisiones visibles se evitan sin modificar las claves internas.
 - Los respaldos cifrados manuales/automáticos se generan en `js/respaldos.js`; `js/importacion.js` valida y aplica Fusionar o Reemplazar todo, remapea IDs y actualiza el balance. Las tablas ausentes en respaldos antiguos se ignoran y los formatos históricos siguen siendo importables.
 - **Fusionar** conserva los datos locales, incorpora registros no equivalentes y puede recuperar registros eliminados después de crear el respaldo; no revierte ediciones posteriores. **Reemplazar todo** sustituye la base de negocio por el snapshot y exige confirmación literal `REEMPLAZAR`, validación previa y copia RMB cifrada previa confirmada por Android en `Descargas/Remesas`. El reemplazo queda deshabilitado en navegador/PWA si no existe destino nativo verificable.

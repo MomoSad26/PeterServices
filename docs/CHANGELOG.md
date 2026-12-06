@@ -1,3 +1,10 @@
+## 2026-12-06 — Copiar valor desde tarjetas del Balance general
+
+- Se añadió un botón permanente de copiar en cada tarjeta del Balance general, junto a «Editar divisa». Copia el saldo mostrado, formateado con `fmtMoney()`, seguido de la etiqueta visible de la divisa; no lee el valor editable del modal ni cambia la base de datos.
+- Tras copiar correctamente, el icono cambia a ✓ durante 2 segundos; las pulsaciones repetidas vuelven a copiar y reinician ese plazo. No se muestra toast.
+- «Editar divisa» ahora es un botón con ancho intrínseco; los espacios fuera de ambos botones no activan la edición. El botón de copiar incluye `aria-label` y tooltip.
+- Alcance limitado a las tarjetas del Balance general. Caché PWA: `remesas-v56`. Se añadieron pruebas Playwright con datos ficticios; su ejecución queda pendiente de GitHub Actions.
+
 ## 2026-12-06 — Orden estable de listas de movimientos
 
 - Se unificó el orden cronológico de In/Out, Gastos, Ventas, Compras, Transferencias e Historial de envíos: fecha/hora descendente y, en empate, ID descendente. Las fechas ausentes o inválidas quedan al final y el orden se aplica antes de paginar.

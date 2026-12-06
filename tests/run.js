@@ -1633,6 +1633,80 @@ function pruebasEstaticas(){
       'Historial por divisa desempata IDs entre orígenes y conserva el orden al cambiar el orden interno de las tablas');
     await ordenAppTest.ctx.close();
 
+    seccion('10d. Balance general: copiar valor y áreas de toque');
+    const balanceCopyApp = await nuevaApp();
+    const BCP = ayudantes(balanceCopyApp.p);
+    await balanceCopyApp.p.evaluate(()=>{
+      DB.divisas=[
+        {id:901,nombre:'USD_TEST',nombre_visible:'USD',saldo:1000.5,orden:0},
+        {id:902,nombre:'CUP_TEST',nombre_visible:'CUP efectivo',saldo:300,orden:1},
+        {id:903,nombre:'USD_NEG_TEST',nombre_visible:'USD',saldo:-50,orden:2},
+        {id:904,nombre:'ZELLE_TEST',nombre_visible:'Zelle',saldo:0,orden:3}
+      ];
+      save();
+      window.__copiedBalance=[];
+      Object.defineProperty(navigator,'clipboard',{
+        configurable:true,
+        value:{writeText:async texto=>{window.__copiedBalance.push(texto);}}
+      });
+    });
+    await BCP.ir('#/balance');
+    const copyButtons=balanceCopyApp.p.locator('#b-general .bal-copy-btn');
+    check(await copyButtons.count()===4 && await copyButtons.evaluateAll(es=>es.every(e=>e.getClientRects().length>0)),
+      'todas las tarjetas de Balance general muestran el botón de copiar permanentemente');
+    const labels=await copyButtons.evaluateAll(es=>es.map(e=>({label:e.getAttribute('aria-label'),title:e.getAttribute('title')})));
+    check(labels.map(x=>x.label).join('|')==='Copiar valor de USD|Copiar valor de CUP efectivo|Copiar valor de USD|Copiar valor de Zelle' &&
+      labels.every(x=>x.title==='Copiar valor'),
+      'cada botón incluye aria-label con el nombre visible de divisa y tooltip Copiar valor');
+
+    await copyButtons.nth(0).click();
+    await balanceCopyApp.p.waitForFunction(()=>window.__copiedBalance.length===1);
+    check(await balanceCopyApp.p.evaluate(()=>window.__copiedBalance[0])==='1,000.50 USD' &&
+      (await copyButtons.nth(0).textContent()).includes('✓'),
+      'copia el saldo actual con el formato mostrado y cambia el icono a check');
+    await balanceCopyApp.p.waitForTimeout(1100);
+    await copyButtons.nth(0).click();
+    await balanceCopyApp.p.waitForFunction(()=>window.__copiedBalance.length===2);
+    await balanceCopyApp.p.waitForTimeout(1100);
+    check((await copyButtons.nth(0).textContent()).includes('✓'),
+      'una segunda pulsación copia otra vez y reinicia el contador de dos segundos');
+    await balanceCopyApp.p.waitForTimeout(1050);
+    check(!(await copyButtons.nth(0).textContent()).includes('✓'),
+      'el icono vuelve a copiar al cumplirse dos segundos desde la última pulsación');
+
+    for(let i=1;i<4;i++) await copyButtons.nth(i).click();
+    await balanceCopyApp.p.waitForFunction(()=>window.__copiedBalance.length===5);
+    const copiados=await balanceCopyApp.p.evaluate(()=>window.__copiedBalance);
+    check(copiados[2]==='300 CUP efectivo' && copiados[3]==='-50 USD' && copiados[4]==='0 Zelle',
+      'copia correctamente divisa con etiqueta compuesta, saldo negativo y saldo cero');
+    check(!(await BCP.visible('#toast.show')), 'copiar no muestra toast ni mensaje flotante');
+    const saldosTrasCopiar=await balanceCopyApp.p.evaluate(()=>DB.divisas.map(d=>d.saldo).join(','));
+    check(saldosTrasCopiar==='1000.5,300,-50,0', 'copiar no modifica los saldos guardados');
+
+    const hueco=await balanceCopyApp.p.evaluate(()=>{
+      const card=document.querySelector('#b-general .bal-card');
+      const edit=card.querySelector('.bal-edit').getBoundingClientRect();
+      const copy=card.querySelector('.bal-copy-btn').getBoundingClientRect();
+      const x=edit.right+(copy.left-edit.right)/2;
+      const y=(edit.top+edit.bottom)/2;
+      const objetivo=document.elementFromPoint(x,y);
+      return {x,y,ancho:copy.left-edit.right,objetivoEsBoton:!!objetivo&&!!objetivo.closest('.bal-edit,.bal-copy-btn')};
+    });
+    check(hueco.ancho>2 && !hueco.objetivoEsBoton,
+      'queda un espacio independiente entre Editar divisa y Copiar valor');
+    if(hueco.ancho>2){
+      await balanceCopyApp.p.mouse.click(hueco.x,hueco.y);
+      await BCP.espera(200);
+    }
+    check(!(await BCP.visible('#modal-root .modal-sheet')),
+      'pulsar el espacio vacío entre botones no abre el editor');
+    await balanceCopyApp.p.locator('#b-general .bal-edit').first().click();
+    check((await BCP.texto('#modal-root .modal-title')).includes('Editar divisa') &&
+      await balanceCopyApp.p.locator('#modal-root .bal-copy-btn').count()===0,
+      'Editar divisa abre su editor y el botón de copiar no aparece dentro de esa vista');
+    await balanceCopyApp.p.evaluate(()=>closeModal());
+    await balanceCopyApp.ctx.close();
+
     seccion('11. Ajustes: Buscar actualizaciones (APK simulada)');
     const apk = await nuevaApp({puente:true});
     const A = ayudantes(apk.p);

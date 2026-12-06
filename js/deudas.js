@@ -124,6 +124,36 @@ function deudaCompradorDatos(d){
     direccion:d?.comprador_direccion || actual?.direccion || ''
   };
 }
+function fechaOrdenDeuda(d,historial=false){
+  const cierre=d?.fecha_cierre;
+  const valor=historial && cierre!==null && cierre!==undefined && cierre!=='' ? cierre
+    : (d?.fecha!==null && d?.fecha!==undefined && d?.fecha!=='' ? d.fecha : d?.creado_en);
+  return timestampOrdenFecha(valor);
+}
+function claveOrdenDeuda(d){
+  return [d?.tipo,d?.origen,d?.persona,d?.divisa,d?.monto]
+    .map(v=>String(v??'')).join('\\u001f');
+}
+function compararDeudasFechaIdDesc(a,b,historial=false){
+  const grupoA=!!(a?.esGrupoVirtual||a?.esGrupoPagarA);
+  const grupoB=!!(b?.esGrupoVirtual||b?.esGrupoPagarA);
+  const fechaA=grupoA?a.fecha_orden:fechaOrdenDeuda(a,historial);
+  const fechaB=grupoB?b.fecha_orden:fechaOrdenDeuda(b,historial);
+  const idA=grupoA?a.id_orden:a?.id;
+  const idB=grupoB?b.id_orden:b?.id;
+  const claveA=grupoA?('grupo:'+(a.key||'')):claveOrdenDeuda(a);
+  const claveB=grupoB?('grupo:'+(b.key||'')):claveOrdenDeuda(b);
+  return compararFechaIdDesc(fechaA,idA,fechaB,idB,claveA,claveB);
+}
+function ordenarGrupoDeudas(g,historial=false){
+  if(g?.esGrupoVirtual||g?.esGrupoPagarA){
+    g.items.sort((a,b)=>compararDeudasFechaIdDesc(a,b,historial));
+    const primero=g.items[0];
+    g.fecha_orden=primero?fechaOrdenDeuda(primero,historial):null;
+    g.id_orden=primero?.id??null;
+  }
+  return g;
+}
 function obtenerGruposMeDebenEstado(estado){
   const grupos=new Map();
   (DB.deudas||[]).filter(d=>d.tipo==='me_deben' && d.estado===estado).forEach(d=>{
@@ -148,10 +178,7 @@ function obtenerGruposMeDebenEstado(estado){
     const fecha=Number(d.fecha||d.creado_en||0);g.fecha_primera=Math.min(g.fecha_primera||fecha,fecha);g.fecha_ultima=Math.max(g.fecha_ultima||fecha,fecha);
     if(datos.nombre_completo||datos.telefono||datos.direccion) g.comprador={...g.comprador,...Object.fromEntries(Object.entries(datos).filter(([k,v])=>v))};
   });
-  return [...grupos.values()].map(g=>{
-    if(g.esGrupoVirtual) g.items.sort((a,b)=>(a.fecha||a.creado_en||0)-(b.fecha||b.creado_en||0)||(a.id||0)-(b.id||0));
-    return g;
-  });
+  return [...grupos.values()].map(g=>ordenarGrupoDeudas(g,estado==='cobrado'));
 }
 function obtenerGruposMeDebenPendientes(){return obtenerGruposMeDebenEstado('pendiente');}
 function grupoMeDebenPorClave(clave,estado='pendiente'){return obtenerGruposMeDebenEstado(estado).find(g=>g.key===clave)||null;}
@@ -166,18 +193,15 @@ function obtenerGruposPagarATrabajadores(){
     const g=porTrabajador.get(clave);g.items.push(d);g.porDivisa[d.divisa]=round2((g.porDivisa[d.divisa]||0)+Number(d.monto||0));
     const fecha=Number(d.creado_en||d.fecha||0);g.fecha_primera=g.fecha_primera?Math.min(g.fecha_primera,fecha):fecha;g.fecha_ultima=Math.max(g.fecha_ultima,fecha);
   });
-  return [...porTrabajador.values()].filter(g=>g.items.length>=2).map(g=>{
-    g.items.sort((a,b)=>Number(b.fecha||b.creado_en||0)-Number(a.fecha||a.creado_en||0)||(b.id||0)-(a.id||0));return g;
-  });
+  return [...porTrabajador.values()].filter(g=>g.items.length>=2).map(g=>ordenarGrupoDeudas(g,false));
 }
 function obtenerItemsPagarA(){
   const deudas=DB.deudas.filter(d=>d.tipo==='pagar_a'&&d.estado==='pendiente');
   const grupos=obtenerGruposPagarATrabajadores(),ids=new Set(grupos.flatMap(g=>g.items.map(d=>d.id)));
   const items=[...deudas.filter(d=>!ids.has(d.id)),...grupos];
-  const fecha=x=>x.esGrupoPagarA?x.fecha_ultima:Number(x.creado_en||x.fecha||0);
   return deudasOrden==='az'
-    ?items.sort((a,b)=>String(a.persona||'').localeCompare(String(b.persona||''),'es',{sensitivity:'base'})||fecha(b)-fecha(a))
-    :items.sort((a,b)=>fecha(b)-fecha(a)||Number(b.id||0)-Number(a.id||0));
+    ?items.sort((a,b)=>String(a.persona||'').localeCompare(String(b.persona||''),'es',{sensitivity:'base'})||compararDeudasFechaIdDesc(a,b,false))
+    :items.sort((a,b)=>compararDeudasFechaIdDesc(a,b,false));
 }
 function deudaGrupoTieneMensajeroNotificado(d){
   if(d.mensajero_notificado_fecha)return true;
@@ -314,9 +338,14 @@ function renderDeudas(content, presetParam){
     ${!modoBusqueda && deudasTab!=='historial' ? `<button class="fab" id="fab-add-deuda" aria-label="Agregar">+</button>` : ''}
   `;
 
-  // A igual nombre (o fecha), por id descendente: orden determinista para la paginación.
-  function ordenarPorPersona(lista){
-    return lista.slice().sort((a,b)=> String(a.persona||'').localeCompare(String(b.persona||''), 'es', {sensitivity:'base'}) || (b.id||0)-(a.id||0));
+  // Conserva A-Z como alternativa explícita; en empates por nombre aplica
+  // el mismo desempate cronológico estable de las listas.
+  function ordenarPorPersona(lista,historial=false){
+    return lista.slice().sort((a,b)=>
+      String(a.esGrupoVirtual?nombreGrupoMeDeben(a):a.persona||'').localeCompare(
+        String(b.esGrupoVirtual?nombreGrupoMeDeben(b):b.persona||''),'es',{sensitivity:'base'}
+      )||compararDeudasFechaIdDesc(a,b,historial)
+    );
   }
 
   function refresh(){
@@ -347,7 +376,9 @@ function renderDeudas(content, presetParam){
       const gruposCobrados=obtenerGruposMeDebenEstado('cobrado');
       const idsAgrupados=new Set(gruposCobrados.flatMap(g=>g.items.map(d=>d.id)));
       items=[...historicas.filter(d=>!idsAgrupados.has(d.id)),...gruposCobrados];
-      items = deudasOrden==='az' ? items.slice().sort((a,b)=>String(a.esGrupoVirtual?nombreGrupoMeDeben(a):a.persona||'').localeCompare(String(b.esGrupoVirtual?nombreGrupoMeDeben(b):b.persona||''),'es',{sensitivity:'base'}) || Number(b.fecha_cierre||b.fecha_ultima||0)-Number(a.fecha_cierre||a.fecha_ultima||0)) : items.sort((a,b)=>Number(b.fecha_cierre||b.fecha_ultima||b.fecha||0)-Number(a.fecha_cierre||a.fecha_ultima||a.fecha||0) || Number(b.id||0)-Number(a.id||0));
+      items = deudasOrden==='az'
+        ? ordenarPorPersona(items,true)
+        : items.sort((a,b)=>compararDeudasFechaIdDesc(a,b,true));
       const estado = paginacion.deudas_historial;
       const pag = paginarArray(items, estado);
       el.innerHTML = items.length ? pag.items.map(deudaHistorialRowHtml).join('') :
@@ -377,7 +408,9 @@ function renderDeudas(content, presetParam){
         aplicarZebra(el,items.length);
         renderControlPaginacion(pagEl,estado,pag,refresh,el);
       }else{
-        items = deudasOrden==='az' ? ordenarPorPersona(items) : items.sort((a,b)=>(b.creado_en||b.fecha)-(a.creado_en||a.fecha) || (b.id||0)-(a.id||0));
+        items = deudasOrden==='az'
+          ? ordenarPorPersona(items,false)
+          : items.sort((a,b)=>compararDeudasFechaIdDesc(a,b,false));
         el.innerHTML = items.length ? items.map(deudaRowHtml).join('') : emptyState('🤝','No hay registros pendientes por cobrar');
         aplicarZebra(el,items.length);
       }

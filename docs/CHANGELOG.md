@@ -1,3 +1,10 @@
+## 2026-12-06 — Orden estable de listas de movimientos
+
+- Se unificó el orden cronológico de In/Out, Gastos, Ventas, Compras, Transferencias e Historial de envíos: fecha/hora descendente y, en empate, ID descendente. Las fechas ausentes o inválidas quedan al final y el orden se aplica antes de paginar.
+- Deudas ordena los registros individuales y los ítems internos de grupos por fecha e ID; los grupos se colocan según su movimiento más reciente. La ordenación cronológica utiliza la fecha visible/editable del registro y el Historial usa la fecha de cierre, con respaldo para datos antiguos sin cierre.
+- El Historial por divisa de Balance desempata también por origen/concepto cuando movimientos de tablas distintas comparten fecha e ID de origen, para evitar depender del recorrido de las tablas. No se modifican datos, cálculos, Panel, Excel ni buscador global.
+- Caché PWA: `remesas-v55`. Pruebas añadidas; la suite Playwright completa no se ejecutó desde este entorno.
+
 ## 2026-12-03 — Fondo de trabajadores y grupos de «Pagar a»
 
 - Se incorporó un fondo separado por trabajador y divisa. Entregar fondo descuenta del balance general; devolverlo lo reintegra. El historial queda trazado y sus movimientos In/Out no se pueden editar, eliminar ni duplicar desde In/Out.

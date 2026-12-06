@@ -1530,6 +1530,109 @@ function pruebasEstaticas(){
       'los respaldos rechazan divisas e historiales inválidos y bloquean fusiones con fondos divergentes, pero aceptan snapshots iguales');
     await fondoApp.ctx.close();
 
+
+    seccion('10c. Orden cronológico estable en listas y agrupaciones');
+    const ordenAppTest = await nuevaApp();
+    const ordenControllerTest = ayudantes(ordenAppTest.p);
+    const ordenDatosTest = await ordenAppTest.p.evaluate(()=>{
+      const base=Date.now()+3600000, divisa=DB.divisas[0].nombre;
+      const registros=()=>[
+        {id:1001,fecha_hora:base,divisa,cantidad:1,nota:'Igual A',tipo:'entrada'},
+        {id:1002,fecha_hora:base,divisa,cantidad:1,nota:'Igual B',tipo:'entrada'},
+        {id:1003,fecha_hora:base,divisa,cantidad:1,nota:'Igual C',tipo:'entrada'},
+        {id:1004,fecha_hora:base+1000,divisa,cantidad:1,nota:'Segundo posterior',tipo:'entrada'},
+        {id:1099,fecha_hora:null,divisa,cantidad:1,nota:'Sin fecha',tipo:'entrada'}
+      ];
+      DB.in_out=registros();
+      DB.gastos=registros().map(r=>({id:r.id,fecha_hora:r.fecha_hora,divisa:r.divisa,cantidad:r.cantidad,concepto:'Gasto '+r.id}));
+      DB.ventas=registros().map(r=>({id:r.id,fecha_hora:r.fecha_hora,cantidad_vendida:1,divisa_vendida:divisa,cantidad_recibida:1,divisa_recibida:divisa,registra_deuda:false,comprador_id:null}));
+      DB.compras=registros().map(r=>({id:r.id,fecha_hora:r.fecha_hora,cantidad_comprada:1,divisa_comprada:divisa,cantidad_pagada:1,divisa_pagada:divisa,registra_deuda:false}));
+      DB.transferencias=registros().map(r=>({id:r.id,fecha_hora:r.fecha_hora,divisa_origen:divisa,cantidad_origen:1,divisa_destino:DB.divisas[1].nombre,cantidad_destino:1,nota:'Transferencia '+r.id}));
+      DB.envios=registros().map(r=>({id:r.id,fecha_hora:r.fecha_hora,cantidad_enviada:1,moneda:divisa,precio:1,ganancia:1,divisa_ganancia:divisa,cliente_id:null,forma_ganancia:'Efectivo'}));
+      DB.deudas=[];
+      save();
+      return {base,divisa};
+    });
+    await ordenControllerTest.ir('#/in-out');
+    const idsInOutTest = await ordenAppTest.p.locator('#io-list .list-item').evaluateAll(es=>es.map(e=>Number(e.dataset.id)));
+    check(idsInOutTest.slice(0,4).join(',')==='1004,1003,1002,1001' && idsInOutTest[idsInOutTest.length-1]===1099,
+      'In/Out ordena por segundos y después ID descendente; los registros sin fecha quedan al final');
+    await ordenControllerTest.ir('#/gastos');
+    const idsGastosTest = await ordenAppTest.p.locator('#g-list .list-item').evaluateAll(es=>es.map(e=>Number(e.dataset.id)));
+    check(idsGastosTest.slice(0,4).join(',')==='1004,1003,1002,1001' && idsGastosTest[idsGastosTest.length-1]===1099,
+      'Gastos usa el mismo orden estable');
+    await ordenControllerTest.ir('#/operaciones');
+    const idsComprasTest = await ordenAppTest.p.locator('#c-list .list-item').evaluateAll(es=>es.map(e=>Number(e.dataset.id)));
+    await ordenControllerTest.clic('#operaciones-tabs .tab[data-tab="ventas"]',250);
+    const idsVentasTest = await ordenAppTest.p.locator('#v-list .list-item').evaluateAll(es=>es.map(e=>Number(e.dataset.id)));
+    check(idsComprasTest.slice(0,4).join(',')==='1004,1003,1002,1001' && idsComprasTest[idsComprasTest.length-1]===1099 &&
+      idsVentasTest.slice(0,4).join(',')==='1004,1003,1002,1001' && idsVentasTest[idsVentasTest.length-1]===1099,
+      'Compras y Ventas usan el mismo orden estable');
+    await ordenControllerTest.ir('#/transferencias');
+    const idsTransferenciasTest = await ordenAppTest.p.locator('#ti-list .list-item').evaluateAll(es=>es.map(e=>Number(e.dataset.id)));
+    check(idsTransferenciasTest.slice(0,4).join(',')==='1004,1003,1002,1001' && idsTransferenciasTest[idsTransferenciasTest.length-1]===1099,
+      'Transferencias usa el comparador común y conserva los registros sin fecha al final');
+
+    const resultadoOrdenTest = await ordenAppTest.p.evaluate(({base,divisa})=>{
+      const idsHistorial=applyHistorialFilters(DB.envios).map(x=>x.id);
+      const originales=[{id:1,fecha_hora:base},{id:2,fecha_hora:base-1000}];
+      const antes=originales.slice().sort(ordenFechaDesc).map(x=>x.id);
+      originales[1].fecha_hora=base+2000;
+      const despues=originales.slice().sort(ordenFechaDesc).map(x=>x.id);
+      const doce=Array.from({length:12},(_,i)=>({id:i+1,fecha_hora:base})).sort(ordenFechaDesc);
+      const pag1=paginarArray(doce,{actual:1}),pag2=paginarArray(doce,{actual:2});
+      DB.compradores=[{id:77,nombre:'Comprador prueba',nombre_completo:'Comprador prueba',activo:true}];
+      DB.deudas=[
+        {id:201,tipo:'me_deben',estado:'pendiente',persona:'Comprador prueba',monto:1,divisa,fecha:base,creado_en:base+9000,comprador_id:77,comprador_nombre:'Comprador prueba'},
+        {id:202,tipo:'me_deben',estado:'pendiente',persona:'Comprador prueba',monto:1,divisa,fecha:base,creado_en:base+8000,comprador_id:77,comprador_nombre:'Comprador prueba'},
+        {id:203,tipo:'me_deben',estado:'pendiente',persona:'Comprador prueba',monto:1,divisa,fecha:base+1000,creado_en:base+7000,comprador_id:77,comprador_nombre:'Comprador prueba'},
+        {id:101,tipo:'pagar_a',estado:'pendiente',persona:'Proveedor A',monto:1,divisa,fecha:base+4000,creado_en:base+8000},
+        {id:102,tipo:'pagar_a',estado:'pendiente',persona:'Proveedor B',monto:1,divisa,fecha:base+5000,creado_en:base+1000},
+        {id:103,tipo:'pagar_a',estado:'pendiente',persona:'Proveedor C',monto:1,divisa,fecha:base+5000,creado_en:base+500}
+      ];
+      const grupo=obtenerGruposMeDebenEstado('pendiente')[0];
+      const grupoIds=grupo.items.map(x=>x.id);
+      const pagarAntes=obtenerItemsPagarA().map(x=>x.id);
+      DB.deudas.find(x=>x.id===101).fecha=base+6000;
+      const pagarDespues=obtenerItemsPagarA().map(x=>x.id);
+      DB.deudas=[
+        {id:301,tipo:'me_deben',estado:'cobrado',persona:'Comprador prueba',monto:1,divisa,fecha:base,fecha_cierre:base+10000,comprador_id:77,comprador_nombre:'Comprador prueba'},
+        {id:302,tipo:'me_deben',estado:'cobrado',persona:'Comprador prueba',monto:1,divisa,fecha:base,fecha_cierre:base+10000,comprador_id:77,comprador_nombre:'Comprador prueba'},
+        {id:303,tipo:'me_deben',estado:'cobrado',persona:'Comprador prueba',monto:1,divisa,fecha:base,fecha_cierre:base+12000,comprador_id:77,comprador_nombre:'Comprador prueba'}
+      ];
+      const grupoCerrado=obtenerGruposMeDebenEstado('cobrado')[0];
+      DB.deudas=[];DB.envios=[];DB.ventas=[];DB.compras=[];DB.transferencias=[];
+      DB.in_out=[
+        {id:9001,fecha_hora:base,tipo:'entrada',cantidad:1,divisa,nota:'InOut same id'},
+        {id:9002,fecha_hora:base,tipo:'entrada',cantidad:2,divisa,nota:'InOut greater id'}
+      ];
+      DB.gastos=[{id:9001,fecha_hora:base,concepto:'Gasto same id',cantidad:1,divisa}];
+      const balance1=movimientosDeDivisa(divisa).map(x=>x.origen+':'+x.origenId+':'+x.concepto);
+      DB.in_out.reverse();DB.gastos.reverse();
+      const balance2=movimientosDeDivisa(divisa).map(x=>x.origen+':'+x.origenId+':'+x.concepto);
+      const fechasInvalidas=[{id:999,fecha_hora:null},{id:1,fecha_hora:base}].sort(ordenFechaDesc).map(x=>x.id);
+      return {idsHistorial,antes,despues,pag1:pag1.items.map(x=>x.id),pag2:pag2.items.map(x=>x.id),
+        grupoIds,pagarAntes,pagarDespues,grupoCerradoIds:grupoCerrado.items.map(x=>x.id),
+        fechasInvalidas,balance1,balance2};
+    },ordenDatosTest);
+    check(resultadoOrdenTest.idsHistorial.slice(0,4).join(',')==='1004,1003,1002,1001' && resultadoOrdenTest.idsHistorial[resultadoOrdenTest.idsHistorial.length-1]===1099,
+      'Historial de envíos aplica fecha/hora descendente, ID descendente y fechas ausentes al final');
+    check(resultadoOrdenTest.antes.join(',')==='1,2' && resultadoOrdenTest.despues.join(',')==='2,1',
+      'al editar la fecha de un movimiento, el orden lo reubica');
+    check(resultadoOrdenTest.pag1.join(',')==='12,11,10,9,8,7,6,5,4,3' && resultadoOrdenTest.pag2.join(',')==='2,1',
+      'la paginación divide una lista ya ordenada y mantiene los empates entre páginas');
+    check(resultadoOrdenTest.fechasInvalidas.join(',')==='1,999',
+      'una fecha ausente queda al final aunque tenga un ID mayor');
+    check(resultadoOrdenTest.grupoIds.join(',')==='203,202,201' &&
+      resultadoOrdenTest.pagarAntes.join(',')==='103,102,101' &&
+      resultadoOrdenTest.pagarDespues.join(',')==='101,103,102' &&
+      resultadoOrdenTest.grupoCerradoIds.join(',')==='303,302,301',
+      'Pagar a, Me deben y los ítems dentro de grupos se ordenan por fecha e ID; la edición de fecha mueve la deuda');
+    check(resultadoOrdenTest.balance1.join('|')===resultadoOrdenTest.balance2.join('|') &&
+      resultadoOrdenTest.balance1[0].startsWith('in_out:9002:'),
+      'Historial por divisa desempata IDs entre orígenes y conserva el orden al cambiar el orden interno de las tablas');
+    await ordenAppTest.ctx.close();
+
     seccion('11. Ajustes: Buscar actualizaciones (APK simulada)');
     const apk = await nuevaApp({puente:true});
     const A = ayudantes(apk.p);

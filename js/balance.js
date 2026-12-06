@@ -477,7 +477,11 @@ function movimientosDeDivisa(nombre){
   // =====================================================
   // ORDENAR Y CALCULAR SALDO ACUMULADO
   // =====================================================
-  mov.sort((a,b) => (Number(b.fecha||0)-Number(a.fecha||0)) || (Number(b.origenId||0)-Number(a.origenId||0)));
+  mov.sort((a,b)=>compararFechaIdDesc(
+    a.fecha,a.origenId,b.fecha,b.origenId,
+    [a.origen,a.tipo,a.concepto,a.divisa,a.monto].map(v=>String(v??'')).join('\\u001f'),
+    [b.origen,b.tipo,b.concepto,b.divisa,b.monto].map(v=>String(v??'')).join('\\u001f')
+  ));
   const divisaObj = findDivisa(nombre);
   let saldoActual = divisaObj ? divisaObj.saldo : 0;
   mov.forEach(m => {

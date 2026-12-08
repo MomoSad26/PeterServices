@@ -1,6 +1,6 @@
 # Invariantes del proyecto Remesas
 
-Última actualización: 2026-12-06
+Última actualización: 2026-12-08
 
 Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de instalar actualizaciones. Se deben revisar antes de modificar código funcional, persistencia, navegación, PWA o Android. Si una tarea exige cambiar una de ellas, debe tratarse como una decisión técnica explícita, no como un efecto secundario.
 
@@ -13,6 +13,7 @@ Estas reglas protegen datos existentes, cálculos del negocio y la capacidad de 
 - Las preferencias visuales guardadas por `prefs.js` están separadas del respaldo general; no asumas que se exportan con la base de datos.
 - Archivar historial no equivale a eliminar. Los registros archivados siguen participando en cálculos y relaciones.
 - Las divisas tienen dos nombres con responsabilidades distintas: `nombre` es la clave interna fija usada en todas las relaciones y `nombre_visible` es la etiqueta que se muestra al usuario. Nunca guardes `nombre_visible` en operaciones, deudas, filtros ni relaciones internas; un renombrado solo cambia `nombre_visible`.
+- La pestaña visible «Negocio con» usa internamente la tabla `compradores`; no renombres esa tabla, sus campos de relación ni sus claves en respaldos. En compras, el vínculo es opcional e informativo: guarda snapshots separados de nombre, nombre completo, carnet, teléfono, dirección y nota; no altera saldos ni crea deuda por sí mismo. La deuda de compra sigue dependiendo solo de la opción existente de pago pendiente.
 - Las bases locales anteriores sin `nombre_visible` deben migrarse asignando `nombre_visible = nombre`. Los respaldos JSON incluyen ambos campos; al importar archivos antiguos se aplica el mismo valor de respaldo. Un conflicto de etiqueta visible no puede cambiar la clave interna ni sobrescribir una etiqueta local personalizada.
 
 ## Integridad funcional

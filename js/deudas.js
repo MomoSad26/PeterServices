@@ -546,7 +546,7 @@ function openDeudaForm(tipo, onSaved){
     <div class="modal-title">${esMeDeben ? 'Nuevo registro — Me deben' : 'Nueva deuda — Pagar a'}</div>
     <label class="field-label">Persona / Entidad *</label>
     <input type="text" id="df-persona" maxlength="100" placeholder="Nombre de la persona o entidad">
-    ${esMeDeben?`<label class="field-label">Comprador (opcional)</label><div id="df-comprador-wrap"><button type="button" class="picker" id="df-comprador-picker">Seleccionar comprador</button></div>`:''}
+    ${esMeDeben?`<label class="field-label">Negocio con (opcional)</label><div id="df-comprador-wrap"><button type="button" class="picker" id="df-comprador-picker">Seleccionar Negocio con</button></div>`:''}
     <label class="field-label">Monto *</label>
     <input type="number" inputmode="decimal" step="0.01" id="df-monto" placeholder="0.00">
     <label class="field-label">Divisa *</label>
@@ -824,7 +824,7 @@ function openDeudaDetalle(id, onChange){
     <div class="modal-title">${esMeDeben?'Me deben':'Pagar a'} — ${escapeHtml(textoDivisasVisibles(personaDetalle))}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">
       <div class="sumrow"><span class="k">Persona / Entidad</span><span class="v">${escapeHtml(textoDivisasVisibles(personaDetalle))}</span></div>
-      ${nombreCompradorDetalle && !personaEsComprador ? `<div class="sumrow"><span class="k">Comprador</span><span class="v">${escapeHtml(nombreCompradorDetalle)}</span></div>` : ''}
+      ${nombreCompradorDetalle && !personaEsComprador ? `<div class="sumrow"><span class="k">Negocio con</span><span class="v">${escapeHtml(nombreCompradorDetalle)}</span></div>` : ''}
       <div class="sumrow"><span class="k">${d.pagada_desde_fondo_trabajador?"Monto original":"Monto"}</span><span class="v">${fmtMoney(d.monto)} ${escapeDivisa(d.divisa)}</span></div>
       ${d.pagada_desde_fondo_trabajador?`<div class="sumrow"><span class="k">Cubierto con fondo</span><span class="v">${fmtMoney(d.fondo_pago_monto||0)} ${escapeDivisa(d.divisa)}</span></div>${Number(d.fondo_pago_faltante||0)>0?`<div class="sumrow"><span class="k">Faltante en otra deuda</span><span class="v">${fmtMoney(d.fondo_pago_faltante)} ${escapeDivisa(d.divisa)}</span></div>`:""}`:""}
       <div class="sumrow"><span class="k">Fecha del registro</span><span class="v">${fmtDateShort(d.fecha)}</span></div>

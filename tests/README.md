@@ -44,6 +44,7 @@ En GitHub: Actions → **Pruebas** → *Run workflow*. Es solo manual
   notificar al mensajero, aplicar tarifa + recargo en domingo y revertir ambos
   descuentos al eliminar la deuda pagada.
 - Gastos y Ventas: efecto en el balance, eliminar y Deshacer.
+- Negocio con y Compras: etiquetas visibles sin renombrar la tabla interna `compradores`; snapshots históricos completos en compras, selección opcional sin efecto contable ni deuda automática, y deuda solo con el interruptor de pago pendiente. También verifica acciones de envío en la fila de Editar/Eliminar de clientes y trabajadores.
 - Respaldos: exportar cifrado, fusionar dos veces, abrir externamente solo en modo Fusionar y validar esquemas históricos/IDs duplicados. En una instalación vacía se comparan los saldos de snapshot y se comprueba que compradores homónimos mantienen IDs separados; la segunda fusión no debe duplicar ninguna tabla ni modificar saldos.
 - Restauración destructiva: exige la palabra exacta `REEMPLAZAR`, verifica una copia RMBS previa mediante un puente Android simulado y comprueba que los registros locales posteriores desaparecen. El reemplazo real en navegador queda deshabilitado; la comprobación de guardado en Descargas requiere APK.
 - Panel (recordatorio de deudas viejas), aviso de código de país y

@@ -319,13 +319,13 @@ function renderTrabajadorDetalle(content, id){
       <div class="divider"></div>
       <div class="sumrow"><span class="k">Registrado</span><span class="v">${fmtDate(t.fecha_registro)}</span></div>
       <div class="modal-actions" style="margin-top:14px;">
+        <button class="btn btn-gold btn-block" id="td-registrar">📤 Registrar envío</button>
         <button class="btn btn-outline btn-block" id="td-edit">Editar</button>
         <button class="btn btn-danger btn-block" id="td-del">Eliminar</button>
       </div>
     </div>
     ${t.con_fondo?resumenFondoTrabajadorHtml(t):'<div class="card" style="margin-top:12px;"><div style="font-weight:800;">Fondo</div><div class="subtle">Este trabajador no tiene el fondo habilitado.</div></div>'}
     ${resumenEnviosHtml(DB.envios.filter(e=>envioEsDeTrabajador(e) && e.trabajador_id===id))}
-    <button class="btn btn-gold btn-block" id="td-registrar" style="margin-top:16px;">📤 Registrar envío de este trabajador</button>
 
     <h3 style="margin:18px 0 10px;font-size:15px;color:var(--heading);">Últimos envíos</h3>
     <div id="td-envios">

@@ -17,8 +17,8 @@ const ENTREGAS_TIPOS = {
     vacio:'Aún no hay mensajeros registrados', eliminado:'Mensajero eliminado',
   },
   compradores: {
-    tabla:'compradores', singular:'comprador', titulo:'Compradores', icono:'🛒',
-    vacio:'Aún no hay compradores registrados', eliminado:'Comprador eliminado',
+    tabla:'compradores', singular:'negociante', buscar:'Negocio con', titulo:'Negocio con', icono:'🛒',
+    vacio:'Aún no hay negocios registrados', eliminado:'Negociante eliminado',
   },
 };
 
@@ -82,11 +82,11 @@ function renderEntregas(content, param){
     <div class="tabs" id="ent-tabs">
       <div class="tab ${entregasTab==='destinatarios'?'active':''}" data-v="destinatarios">👤 Destinatarios</div>
       <div class="tab ${entregasTab==='mensajeros'?'active':''}" data-v="mensajeros">🛵 Mensajeros</div>
-      <div class="tab ${entregasTab==='compradores'?'active':''}" data-v="compradores">🛒 Compradores</div>
+      <div class="tab ${entregasTab==='compradores'?'active':''}" data-v="compradores">🛒 Negocio con</div>
     </div>
     <div class="search-wrap">
       <span class="search-icon">🔍</span>
-      <input type="text" id="ent-search" placeholder="Buscar ${cfg.singular} por nombre...">
+      <input type="text" id="ent-search" placeholder="Buscar ${cfg.buscar||cfg.singular} por nombre...">
     </div>
     <div id="ent-list"></div>
     <button class="fab" id="fab-add-entrega" aria-label="Agregar ${cfg.singular}">+</button>
@@ -174,7 +174,7 @@ function openDestinatarioFormModal(id, onSaved){
 function openCompradorFormModal(id, onSaved){
   const editing=id ? compradorPorId(id) : null;
   openModal(`
-    <div class="modal-title">${editing?'Editar comprador':'Agregar comprador'}</div>
+    <div class="modal-title">${editing?'Editar negociante':'Agregar negociante'}</div>
     <label class="field-label">Nombre *</label>
     <input type="text" id="brf-nombre" maxlength="100" value="${escapeHtml(editing?.nombre||'')}" placeholder="Por este nombre se busca">
     <label class="field-label">Nombre completo</label>
@@ -198,14 +198,14 @@ function openCompradorFormModal(id, onSaved){
   document.getElementById('brf-save').onclick=()=>{
     const nombre=document.getElementById('brf-nombre').value.trim();
     const err=document.getElementById('brf-error');
-    if(!nombre){err.textContent='El nombre del comprador es obligatorio.';err.style.display='block';return;}
+    if(!nombre){err.textContent='El nombre del negociante es obligatorio.';err.style.display='block';return;}
     const duplicado=(DB.compradores||[]).find(c=>c.id!==editing?.id&&c.activo&&normalizarTexto(c.nombre)===normalizarTexto(nombre));
-    if(duplicado){err.textContent='Ya existe un comprador activo con ese nombre.';err.style.display='block';return;}
+    if(duplicado){err.textContent='Ya existe un negociante activo con ese nombre.';err.style.display='block';return;}
     const datos={nombre,nombre_completo:document.getElementById('brf-completo').value.trim(),carnet:document.getElementById('brf-carnet').value.trim(),telefono:document.getElementById('brf-tel').value.trim(),direccion:document.getElementById('brf-dir').value.trim(),nota:document.getElementById('brf-nota').value.trim()};
     let comprador;
     if(editing){Object.assign(editing,datos);comprador=editing;}
     else{comprador={id:nextId('compradores'),...datos,fecha_registro:Date.now(),activo:1};DB.compradores.push(comprador);}
-    save();closeModal();toast(editing?'Comprador actualizado':'Comprador agregado');onSaved&&onSaved(comprador);
+    save();closeModal();toast(editing?'Negociante actualizado':'Negociante agregado');onSaved&&onSaved(comprador);
   };
 }
 
@@ -290,7 +290,7 @@ function openEntregaDetalle(tipo, id, onChange){
     ? fila('Nombre', x.nombre) + fila('Nombre completo', x.nombre_completo) + fila('Carnet de identidad', x.carnet) +
       fila('Teléfono', x.telefono) + fila('Dirección', x.direccion) + fila('Nota', x.nota) + fila('Registrado', fmtDate(x.fecha_registro))
     : tipo==='compradores'
-      ? fila('Comprador', nombreCompradorParaMostrar(x)) + fila('Carnet de identidad', x.carnet) +
+      ? fila('Negocio con', nombreCompradorParaMostrar(x)) + fila('Carnet de identidad', x.carnet) +
         fila('Teléfono', x.telefono) + fila('Dirección', x.direccion) + fila('Nota', x.nota) + fila('Registrado', fmtDate(x.fecha_registro))
       : fila('Nombre', x.nombre) + fila('Teléfono', x.telefono) +
       (x.tarifa!=null ? fila('Tarifa', fmtMoney(x.tarifa)) : '') +
@@ -299,7 +299,7 @@ function openEntregaDetalle(tipo, id, onChange){
       (x.divisa_descuento ? fila('Divisa de descuento', nombreDivisaVisible(x.divisa_descuento)) : '') +
       fila('Nota', x.nota) + fila('Registrado', fmtDate(x.fecha_registro));
   openModal(`
-    <div class="modal-title">${cfg.icono} ${escapeHtml(tipo==='compradores'?nombreCompradorParaMostrar(x):x.nombre)}</div>
+    <div class="modal-title">${tipo==='compradores'?'🛒 Negociante — '+escapeHtml(nombreCompradorParaMostrar(x)):cfg.icono+' '+escapeHtml(x.nombre)}</div>
     <div class="card" style="box-shadow:none;border:1px solid var(--line-main);padding:12px;margin-top:8px;">${filas}</div>
     <div class="modal-actions">
       <button class="btn btn-outline btn-block" id="ent-cerrar">Cerrar</button>
@@ -328,13 +328,13 @@ function openSelectorComprador(onPick){
   function lista(filtro){
     let items=compradoresActivos().filter(c=>coincideBusqueda(c.nombre,filtro));
     if(normalizarTexto(filtro)) items.sort((a,b)=>rangoCoincidencia(a.nombre,filtro)-rangoCoincidencia(b.nombre,filtro)||a.nombre.localeCompare(b.nombre,'es'));
-    if(!items.length) return `<div class="empty-state"><div class="ei">🔍</div>${normalizarTexto(filtro)?'Sin resultados':'Aún no hay compradores registrados'}</div>`;
+    if(!items.length) return `<div class="empty-state"><div class="ei">🔍</div>${normalizarTexto(filtro)?'Sin resultados':'Aún no hay negocios registrados'}</div>`;
     return items.map(c=>`<div class="list-item" data-pick="${c.id}"><div class="avatar">${initials(c.nombre)}</div><div class="li-main"><div class="li-title">${escapeHtml(nombreCompradorParaMostrar(c))}</div><div class="li-sub">${escapeHtml(c.telefono||'')}</div></div></div>`).join('');
   }
   openModal(`
-    <div class="modal-title">Seleccionar comprador</div>
-    <div class="search-wrap" style="margin-top:12px;"><span class="search-icon">🔍</span><input type="text" id="sel-comprador-search" placeholder="Buscar comprador por nombre..." autocomplete="off"></div>
-    <button class="btn btn-outline btn-block" id="sel-comprador-nuevo" style="margin-bottom:10px;">➕ Nuevo comprador</button>
+    <div class="modal-title">Seleccionar Negocio con</div>
+    <div class="search-wrap" style="margin-top:12px;"><span class="search-icon">🔍</span><input type="text" id="sel-comprador-search" placeholder="Buscar Negocio con por nombre..." autocomplete="off"></div>
+    <button class="btn btn-outline btn-block" id="sel-comprador-nuevo" style="margin-bottom:10px;">➕ Agregar negociante</button>
     <div id="sel-comprador-list">${lista('')}</div>
   `);
   const listEl=document.getElementById('sel-comprador-list');

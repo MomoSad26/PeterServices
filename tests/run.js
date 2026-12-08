@@ -853,8 +853,8 @@ function pruebasEstaticas(){
       !presentacionComprador.filaVenta.includes('Pedrito · Pedrito Pérez') &&
       presentacionComprador.pickerVenta.includes('Pedrito Pérez'),
       'el listado y el selector de ventas muestran el nombre completo una sola vez');
-    check(presentacionComprador.tituloDeuda==='Pedrito Pérez' && presentacionComprador.grupo==='Pedrito Pérez',
-      'el buscador y el listado agrupado de Me deben muestran el nombre completo');
+    check(presentacionComprador.tituloDeuda==='Negocio con: Pedrito Pérez' && presentacionComprador.grupo==='Pedrito Pérez',
+      'el buscador muestra «Negocio con» y Me deben conserva el nombre completo');
     check(presentacionComprador.snapshot.comprador_nombre==='Pedrito' &&
       presentacionComprador.snapshot.comprador_nombre_completo==='Pedrito Pérez' &&
       presentacionComprador.snapshotVenta.comprador_nombre==='Pedrito' &&
@@ -1707,7 +1707,133 @@ function pruebasEstaticas(){
     await balanceCopyApp.p.evaluate(()=>closeModal());
     await balanceCopyApp.ctx.close();
 
-    seccion('11. Ajustes: Buscar actualizaciones (APK simulada)');
+    seccion('10e. Negocio con, compras y botones de registrar envío');
+    const negocioApp = await nuevaApp();
+    const N = ayudantes(negocioApp.p);
+    const fichas = await negocioApp.p.evaluate(()=>{
+      const negocio={id:nextId('compradores'),nombre:'Negocio Original',nombre_completo:'Negocio Original Completo',
+        carnet:'CI-12345',telefono:'+53 50000002',direccion:'Calle Histórica 10',nota:'Nota histórica',fecha_registro:Date.now(),activo:1};
+      const cliente={id:nextId('clientes'),nombre:'Cliente Ficha',pais:'Estados Unidos',telefono:'5550001',notas:'',fecha_registro:Date.now(),activo:1};
+      const trabajador={id:nextId('trabajadores'),nombre:'Trabajador Ficha',telefono:'5550002',
+        fecha_registro:Date.now(),activo:1,con_fondo:false,fondo:{},historial_fondo:[]};
+      DB.compradores.push(negocio);DB.clientes.push(cliente);DB.trabajadores.push(trabajador);save();
+      return {negocioId:negocio.id,clienteId:cliente.id,trabajadorId:trabajador.id};
+    });
+    await N.ir('#/entregas/compradores');
+    check((await N.texto('#ent-tabs')).includes('Negocio con') &&
+      await negocioApp.p.locator('#fab-add-entrega').getAttribute('aria-label')==='Agregar negociante' &&
+      (await N.texto('#ent-list')).includes('Negocio Original Completo'),
+      'Entregas presenta la pestaña Negocio con y la acción Agregar negociante sin cambiar la tabla interna');
+    await N.clic('#ent-list .list-item',300);
+    check((await N.texto('.modal-title')).includes('Negociante') &&
+      (await N.texto('.modal-backdrop .card')).includes('Negocio con'),
+      'la ficha usa Negociante como título y Negocio con como etiqueta visible');
+    await negocioApp.p.evaluate(()=>closeModal()); await N.espera(200);
+    await negocioApp.p.evaluate(()=>openCompradorFormModal(null,()=>{})); await N.espera(200);
+    check((await N.texto('.modal-title'))==='Agregar negociante','el formulario nuevo muestra Agregar negociante');
+    await negocioApp.p.evaluate(()=>closeModal()); await N.espera(200);
+    await negocioApp.p.evaluate(id=>openCompradorFormModal(id,()=>{}),fichas.negocioId); await N.espera(200);
+    check((await N.texto('.modal-title'))==='Editar negociante','el formulario de edición muestra Editar negociante');
+    await negocioApp.p.evaluate(()=>closeModal()); await N.espera(200);
+    await negocioApp.p.evaluate(()=>openSelectorComprador(()=>{})); await N.espera(200);
+    check((await N.texto('.modal-title'))==='Seleccionar Negocio con' &&
+      await negocioApp.p.locator('#sel-comprador-search').getAttribute('placeholder')==='Buscar Negocio con por nombre...' &&
+      (await N.texto('#sel-comprador-nuevo')).includes('Agregar negociante'),
+      'el selector compartido usa Negocio con y Agregar negociante');
+    await negocioApp.p.evaluate(()=>closeModal()); await N.espera(200);
+    await negocioApp.p.evaluate(()=>openVentaForm(()=>{})); await N.espera(200);
+    check((await N.texto('.modal-sheet')).includes('Negocio con (opcional)'),'Ventas conserva la etiqueta Negocio con');
+    await negocioApp.p.evaluate(()=>closeModal()); await N.espera(200);
+    await negocioApp.p.evaluate(()=>openDeudaForm('me_deben',()=>{})); await N.espera(200);
+    check((await N.texto('.modal-sheet')).includes('Negocio con (opcional)'),'Me deben usa la etiqueta Negocio con');
+    await negocioApp.p.evaluate(()=>closeModal()); await N.espera(200);
+    const [NC1,NC2]=await negocioApp.p.evaluate(()=>DB.divisas.slice(0,2).map(d=>d.nombre));
+    await negocioApp.p.evaluate(()=>openCompraForm(()=>{})); await N.espera(200);
+    check((await N.texto('.modal-sheet')).includes('Negocio con (opcional)') &&
+      await negocioApp.p.locator('#cf-comprador-picker').count()===1,'Compra incorpora el campo opcional Negocio con');
+    await N.clic('#cf-comprador-picker',200);
+    await N.clic(`#sel-comprador-list [data-pick="${fichas.negocioId}"]`,200);
+    await N.escribir('#cf-ccomprada','12'); await N.escribir('#cf-dcomprada',NC1);
+    await N.escribir('#cf-cpagada','20'); await N.escribir('#cf-dpagada',NC2);
+    await N.clic('#cf-save',400);
+    const compraPrueba=await negocioApp.p.evaluate(()=>({compra:DB.compras[0],deudas:DB.deudas.length}));
+    check(compraPrueba.compra?.comprador_id===fichas.negocioId &&
+      compraPrueba.compra.comprador_nombre==='Negocio Original' &&
+      compraPrueba.compra.comprador_nombre_completo==='Negocio Original Completo' &&
+      compraPrueba.compra.comprador_carnet==='CI-12345' &&
+      compraPrueba.compra.comprador_telefono==='+53 50000002' &&
+      compraPrueba.compra.comprador_direccion==='Calle Histórica 10' &&
+      compraPrueba.compra.comprador_nota==='Nota histórica',
+      'la compra guarda snapshot histórico de nombre, nombre completo, carnet, teléfono, dirección y nota');
+    check(compraPrueba.deudas===0,'seleccionar Negocio con no crea deuda cuando el interruptor está en No');
+    const compraId=compraPrueba.compra.id;
+    await negocioApp.p.evaluate(({negocioId,compraId})=>{
+      const negocio=DB.compradores.find(x=>x.id===negocioId);
+      negocio.nombre='Negocio Actualizado';negocio.nombre_completo='Nombre actualizado';negocio.carnet='CI-99999';save();
+      openCompraDetalle(compraId,()=>{});
+    },{negocioId:fichas.negocioId,compraId}); await N.espera(250);
+    const detalleCompra=await N.texto('.modal-backdrop .card');
+    check(detalleCompra.includes('Negocio Original Completo') && detalleCompra.includes('CI-12345') &&
+      detalleCompra.includes('Calle Histórica 10') && detalleCompra.includes('Nota histórica') &&
+      !detalleCompra.includes('Nombre actualizado'),
+      'el detalle de compra usa la copia histórica aunque la ficha cambie después');
+    await negocioApp.p.evaluate(()=>closeModal()); await N.espera(200);
+    await negocioApp.p.evaluate(id=>openCompraEditModal(id,()=>{}),compraId); await N.espera(200);
+    check((await N.texto('#ce-comprador-picker')).includes('Negocio Original Completo'),'Editar compra conserva la instantánea histórica');
+    await negocioApp.p.evaluate(()=>closeModal()); await N.espera(200);
+    await negocioApp.p.evaluate(()=>openCompraForm(()=>{})); await N.espera(200);
+    await N.clic('#cf-comprador-picker',200);
+    await N.clic(`#sel-comprador-list [data-pick="${fichas.negocioId}"]`,200);
+    await N.escribir('#cf-ccomprada','7'); await N.escribir('#cf-dcomprada',NC1);
+    await N.escribir('#cf-cpagada','9'); await N.escribir('#cf-dpagada',NC2);
+    await N.clic('#cf-switch .pill[data-v="1"]',150); await N.clic('#cf-save',450);
+    const deudaCompra=await negocioApp.p.evaluate(()=>({
+      compras:DB.compras.length,deudas:DB.deudas.filter(d=>d.origen==='compra').length,
+      relacionada:DB.deudas.filter(d=>d.origen==='compra')[0]?.origen_id===DB.compras[1]?.id
+    }));
+    check(deudaCompra.compras===2 && deudaCompra.deudas===1 && deudaCompra.relacionada,
+      'el interruptor de pago pendiente sigue creando la deuda vinculada a la compra');
+    const busqueda=await negocioApp.p.evaluate(()=>{
+      const v={comprador_nombre:'Negocio Original',comprador_nombre_completo:'Negocio Original Completo',
+        cantidad_vendida:1,divisa_vendida:'USD',cantidad_recibida:2,divisa_recibida:'CUP',fecha_hora:Date.now(),registra_deuda:false};
+      return {
+        deuda:busquedaTituloRegistro('deudas',{comprador_nombre:'Negocio Original',comprador_nombre_completo:'Negocio Original Completo',persona:'Deuda'}),
+        venta:busquedaDetalleRegistro('ventas',v),compra:busquedaDetalleRegistro('compras',DB.compras[0])
+      };
+    });
+    check(busqueda.deuda==='Negocio con: Negocio Original Completo' &&
+      busqueda.venta.includes('Negocio con: Negocio Original Completo') &&
+      busqueda.compra.includes('Negocio con: Negocio Original Completo'),
+      'el Buscador muestra Negocio con en resultados de deudas, ventas y compras');
+    await N.ir('#/cliente-detalle/'+fichas.clienteId);
+    const accionesCliente=await negocioApp.p.evaluate(()=>{
+      const registrar=document.getElementById('cd-registrar'),editar=document.getElementById('cd-edit'),eliminar=document.getElementById('cd-del');
+      const fila=registrar?.parentElement;
+      return {texto:registrar?.textContent.trim(),mismaFila:!!fila&&fila===editar?.parentElement&&fila===eliminar?.parentElement,
+        orden:fila?[...fila.children].map(x=>x.id).join(','):'',enFicha:!!fila?.closest('.card')};
+    });
+    check(accionesCliente.texto==='📤 Registrar envío' && accionesCliente.mismaFila &&
+      accionesCliente.orden==='cd-registrar,cd-edit,cd-del' && accionesCliente.enFicha,
+      'la ficha de cliente presenta los tres botones juntos');
+    await N.clic('#cd-registrar',300);
+    check(await negocioApp.p.evaluate(id=>location.hash===`#/envio/cliente/${id}`,fichas.clienteId),
+      'Registrar envío en cliente conserva ruta y cliente preseleccionado');
+    await N.ir('#/trabajador-detalle/'+fichas.trabajadorId);
+    const accionesTrabajador=await negocioApp.p.evaluate(()=>{
+      const registrar=document.getElementById('td-registrar'),editar=document.getElementById('td-edit'),eliminar=document.getElementById('td-del');
+      const fila=registrar?.parentElement;
+      return {texto:registrar?.textContent.trim(),mismaFila:!!fila&&fila===editar?.parentElement&&fila===eliminar?.parentElement,
+        orden:fila?[...fila.children].map(x=>x.id).join(','):'',enFicha:!!fila?.closest('.card')};
+    });
+    check(accionesTrabajador.texto==='📤 Registrar envío' && accionesTrabajador.mismaFila &&
+      accionesTrabajador.orden==='td-registrar,td-edit,td-del' && accionesTrabajador.enFicha,
+      'la ficha de trabajador presenta los tres botones juntos');
+    await N.clic('#td-registrar',300);
+    check(await negocioApp.p.evaluate(id=>location.hash===`#/envio-trabajador/${id}`,fichas.trabajadorId),
+      'Registrar envío en trabajador conserva ruta y trabajador preseleccionado');
+    await negocioApp.ctx.close();
+
+
     const apk = await nuevaApp({puente:true});
     const A = ayudantes(apk.p);
     let etiqueta = 'v1.0.104', falla = false;

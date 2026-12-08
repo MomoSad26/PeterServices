@@ -118,7 +118,7 @@ function busquedaInfoRegistro(seccion,r){
     fechas(r.fecha_hora);
     montos(r.cantidad_vendida,r.cantidad_recibida);
   }else if(seccion==='compras'){
-    textos(r.divisa_comprada,r.divisa_pagada,r.nota,r.archivado?'Archivado':'');
+    textos(r.divisa_comprada,r.divisa_pagada,r.comprador_nombre,r.comprador_nombre_completo,r.comprador_carnet,r.comprador_telefono,r.comprador_direccion,r.comprador_nota,r.nota,r.archivado?'Archivado':'');
     fechas(r.fecha_hora);
     montos(r.cantidad_comprada,r.cantidad_pagada);
   }else if(seccion==='gastos'){
@@ -172,10 +172,11 @@ function busquedaDetalleRegistro(seccion,r){
     return `${fmtDateShort(r.fecha_hora)} · ${fmtMoney(r.cantidad_enviada)} ${escapeHtml(r.moneda)} · ${resumenEntregasEnvio(r)} · Ganancia: ${fmtMoney(envioGananciaMostrada(r))} ${escapeDivisa(r.divisa_ganancia||'')}${gananciaExtra}${archivado}`;
   }
   if(seccion==='ventas'){
-    return `${fmtDateShort(r.fecha_hora)} · ${fmtMoney(r.cantidad_vendida)} ${escapeDivisa(r.divisa_vendida)} → ${fmtMoney(r.cantidad_recibida)} ${escapeDivisa(r.divisa_recibida)} · ${escapeHtml(ventaEstado(r))}${archivado}`;
+    return `${fmtDateShort(r.fecha_hora)} · ${fmtMoney(r.cantidad_vendida)} ${escapeDivisa(r.divisa_vendida)} → ${fmtMoney(r.cantidad_recibida)} ${escapeDivisa(r.divisa_recibida)} · ${escapeHtml(ventaEstado(r))}${nombreCompradorDeVenta(r)?' · Negocio con: '+escapeHtml(nombreCompradorDeVenta(r)):''}${archivado}`;
   }
   if(seccion==='compras'){
-    return `${fmtDateShort(r.fecha_hora)} · ${fmtMoney(r.cantidad_pagada)} ${escapeDivisa(r.divisa_pagada)} → ${fmtMoney(r.cantidad_comprada)} ${escapeDivisa(r.divisa_comprada)}${archivado}`;
+    const negocioCon=nombreCompradorParaMostrar(compraNegocioDesdeRegistro(r));
+    return `${fmtDateShort(r.fecha_hora)} · ${fmtMoney(r.cantidad_pagada)} ${escapeDivisa(r.divisa_pagada)} → ${fmtMoney(r.cantidad_comprada)} ${escapeDivisa(r.divisa_comprada)}${negocioCon?' · Negocio con: '+escapeHtml(negocioCon):''}${archivado}`;
   }
   if(seccion==='gastos'){
     return `${fmtDateShort(r.fecha_hora)} · ${fmtMoney(r.cantidad)} ${escapeDivisa(r.divisa)}${archivado}`;
@@ -199,7 +200,11 @@ function busquedaTituloRegistro(seccion,r){
   if(seccion==='ventas') return `${fmtMoney(r.cantidad_vendida)} ${nombreDivisaVisible(r.divisa_vendida)} → ${fmtMoney(r.cantidad_recibida)} ${nombreDivisaVisible(r.divisa_recibida)}`;
   if(seccion==='compras') return `${fmtMoney(r.cantidad_pagada)} ${nombreDivisaVisible(r.divisa_pagada)} → ${fmtMoney(r.cantidad_comprada)} ${nombreDivisaVisible(r.divisa_comprada)}`;
   if(seccion==='gastos') return r.concepto||'Gasto';
-  if(seccion==='deudas') return r.esGrupoPagarA?(r.trabajador?.nombre||'Trabajador'):(nombreCompradorParaMostrar(r)||r.persona||'Deuda');
+  if(seccion==='deudas'){
+    if(r.esGrupoPagarA) return r.trabajador?.nombre||'Trabajador';
+    const negocioCon=nombreCompradorParaMostrar(r);
+    return negocioCon ? `Negocio con: ${negocioCon}` : (r.persona||'Deuda');
+  }
   if(seccion==='transferencias') return `${fmtMoney(r.cantidad_origen)} ${nombreDivisaVisible(r.divisa_origen)} → ${fmtMoney(r.cantidad_destino)} ${nombreDivisaVisible(r.divisa_destino)}`;
   return 'Registro';
 }

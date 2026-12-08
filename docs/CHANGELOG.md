@@ -1,3 +1,10 @@
+## 2026-12-08 — Etiqueta «Negocio con», asociación informativa en Compras y acciones de envío en fichas
+
+- Entregas muestra la pestaña «Negocio con» y el título de ficha «Negociante»; los formularios, el selector compartido, Ventas, Deudas y los resultados del Buscador usan la nueva etiqueta visible. La tabla interna `compradores`, sus IDs/relaciones y los nombres usados en respaldos permanecen intactos. El Reporte Excel no se modificó.
+- Compra incorpora un campo opcional «Negocio con» que usa la misma lista que Ventas y guarda snapshots históricos de nombre, nombre completo, carnet, teléfono, dirección y nota. El dato se conserva al duplicar/editar y se presenta desde el snapshot; no altera el balance ni genera deuda, y el toggle existente sigue siendo la única causa de la deuda pendiente.
+- En las fichas de clientes y trabajadores, «Registrar envío», «Editar» y «Eliminar» aparecen en una fila. El botón se llama «Registrar envío» y mantiene las rutas y el titular preseleccionado.
+- Caché PWA: `remesas-v57`. Se añadieron pruebas Playwright para nomenclatura, snapshots, deudas y rutas de las fichas.
+
 ## 2026-12-06 — Copiar valor desde tarjetas del Balance general
 
 - Se añadió un botón permanente de copiar en cada tarjeta del Balance general, junto a «Editar divisa». Copia el saldo mostrado, formateado con `fmtMoney()`, seguido de la etiqueta visible de la divisa; no lee el valor editable del modal ni cambia la base de datos.

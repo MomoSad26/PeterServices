@@ -198,12 +198,12 @@ function renderClienteDetalle(content, id){
       <div class="sumrow"><span class="k">Notas</span><span class="v">${escapeHtml(c.notas || 'Sin notas')}</span></div>
       <div class="sumrow"><span class="k">Registrado</span><span class="v">${fmtDate(c.fecha_registro)}</span></div>
       <div class="modal-actions" style="margin-top:14px;">
+        ${c.activo ? '<button class="btn btn-gold btn-block" id="cd-registrar">📤 Registrar envío</button>' : ''}
         <button class="btn btn-outline btn-block" id="cd-edit">Editar</button>
         <button class="btn btn-danger btn-block" id="cd-del">Eliminar</button>
       </div>
     </div>
     ${resumenEnviosHtml(enviosTodos)}
-    ${c.activo ? `<button class="btn btn-gold btn-block" id="cd-registrar" style="margin-top:16px;">📤 Registrar envío para este cliente</button>` : ''}
 
     <h3 style="margin:18px 0 10px;font-size:15px;color:var(--heading);">Últimos envíos</h3>
     <div id="cd-envios">
